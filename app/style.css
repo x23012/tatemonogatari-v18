@@ -246,7 +246,7 @@ p { margin: 8px 0; }
 .scan-status { text-align: center; font-weight: 700; margin: 10px 0; min-height: 1.7em; }
 .cand { background: var(--paper); border: 3px solid var(--ink); border-radius: var(--radius); padding: 12px; margin: 10px 0; }
 .cand-main { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; }
-.cand-main img { width: 46%; aspect-ratio: 1; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,.25); }
+.cand-main img { flex: none; width: 46%; height: auto; aspect-ratio: 1; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,.25); }
 .cand-q { margin: 0; font-weight: 700; color: var(--ink-2); }
 .cand-nm { margin: 2px 0 8px; font-weight: 700; font-size: 20px; line-height: 1.6; }
 .cand-alts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
