@@ -1013,8 +1013,8 @@ function renderScanned() {
 }
 
 /* ---------- 写真1枚でまとめて読む ---------- */
-const COLOR_LABEL = { blue: '青', black: '黒', red: '赤', yellow: '黄', green: '緑', purple: '紫', pink: 'ピンク' };
-const COLOR_CSS = { blue: '#2f7fd1', black: '#222', red: '#c8323a', yellow: '#e0b100', green: '#2f9a4f', purple: '#7a4bb3', pink: '#d0559b' };
+const COLOR_LABEL = { black: 'くろ', white: 'しろ', pink: 'ピンク', blue: 'みずいろ', red: '赤', yellow: '黄', green: '緑', purple: '紫' };   // スタンプの色（ゲームの色は くろ・しろ・ピンク・みずいろ）
+const COLOR_CSS = { black: '#222', white: '#9a9a9a', pink: '#d0559b', blue: '#3aaecb', red: '#c8323a', yellow: '#e0b100', green: '#2f9a4f', purple: '#7a4bb3' };
 const photoState = { res: null, color: null, rows: [] };
 
 async function readPhoto(file) {
@@ -1030,7 +1030,7 @@ async function readPhoto(file) {
     photoState.color = Object.keys(count).sort((a, b) => count[b] - count[a])[0] || null;
     photoState.rows = res.items.map(it => ({
       month: it.number.num, id: it.id === 'warp' ? 'warp' : it.id, use: true, color: it.stamp.color,
-      cands: it.cands.map(c => c.id), sureCard: it.margin > 0.3 && it.d < 1.6, sureNum: it.number.margin > 0.05 && !it.number.fixedFrom,
+      cands: it.cands.map(c => c.id), sureCard: it.margin > 0.3 && it.d < 1.6, sureNum: it.number.margin > 0.15 && it.number.score > 0.6 && !it.number.fixedFrom,   // 新しいスタンプの試験で、正しく読めたものは差 0.18 以上
       crop: it.crop.toDataURL('image/jpeg', 0.8),
     }));
     if (!$('#photoOut')) return;

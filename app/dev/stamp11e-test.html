@@ -1,0 +1,27 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>新しいスタンプ（11E）の読み取りテスト</title>
+<style>body{font-family:sans-serif;margin:12px;background:#f6ecd6}pre{white-space:pre-wrap;font-size:13px}</style></head><body>
+<h1>新しいスタンプ（11E）の読み取りテスト（開発用）</h1>
+<p>samples/ の 11e_*.jpg（tools/test_photos/make_table_11e.swift で作った試験写真）と正解の表で、スタンプの発見・月・カードを数える。</p>
+<button id="go">テストする</button><pre id="log"></pre>
+<script src="../matcher.js"></script><script src="../dots.js"></script><script src="../photoreader.js"></script>
+<script>
+const FILES=['11e_black','11e_white','11e_pink','11e_cyan','11e_black_hard','11e_white_hard','11e_pink_hard','11e_cyan_hard','11e2_black','11e2_white','11e2_pink','11e2_cyan','11e2_black_hard','11e2_white_hard','11e2_pink_hard','11e2_cyan_hard'];
+let ready=null;
+async function setup(){ if(!ready) ready=(async()=>{const d=await (await fetch('../data/cards.json')).json(); Dots.setCodes(d.cards); await CardMatcher.load([...d.cards.map(c=>c.id),'warp'],'../cards/');})(); return ready; }
+async function EVAL(files=FILES){ await setup(); const out=[]; let T={found:0,num:0,card:0,n:0,extra:0};
+ for(const f of files){
+  const truth=(await (await fetch('samples/'+encodeURIComponent(f+'_正解.txt'),{cache:'no-store'})).text()).trim().split('\n').slice(1).map(l=>l.split('\t'));
+  const src='samples/'+encodeURIComponent(f+'.jpg')+'?'+Date.now(); const im=new Image(); im.src=src; await im.decode(); const k=1600/Math.max(im.naturalWidth,im.naturalHeight);
+  const blob=await (await fetch(src)).blob(); const t0=performance.now(); const res=await PhotoReader.read(new File([blob],'t.jpg',{type:'image/jpeg'})); const ms=Math.round(performance.now()-t0);   // アプリと同じく、ファイルとして読む
+  let found=0,num=0,card=0; const miss=[], used=new Set();
+  for(const [m,id,x,y] of truth){ const it=res.items.slice().sort((a,b)=>Math.hypot(a.stamp.cx-x*k,a.stamp.cy-y*k)-Math.hypot(b.stamp.cx-x*k,b.stamp.cy-y*k))[0];
+   if(!it||Math.hypot(it.stamp.cx-x*k,it.stamp.cy-y*k)>Math.max(it.stamp.r*0.5,12)){miss.push(m+'月×');continue;} found++; used.add(it);
+   if(it.number.num===+m)num++; else miss.push(`${m}→${it.number.num}${it.number.fixedFrom?'(元'+it.number.fixedFrom+')':''}`);
+   if(it.id===(id==='warp'?'warp':+id))card++; else miss.push(`${m}月カード`); }
+  T.found+=found;T.num+=num;T.card+=card;T.n+=truth.length;T.extra+=res.items.length-used.size;
+  out.push(`${f}: 発見${found}/${truth.length} 月${num} カード${card} 余分${res.items.length-used.size} ${ms}ms | ${miss.join(' ')}`);}
+ out.push(`合計: 発見${T.found}/${T.n} 月${T.num}/${T.n} カード${T.card}/${T.n} 余分${T.extra}`);
+ return out.join('\n');}
+document.getElementById('go').onclick=async()=>{document.getElementById('log').textContent='…'; document.getElementById('log').textContent=await EVAL();};
+</script></body></html>
