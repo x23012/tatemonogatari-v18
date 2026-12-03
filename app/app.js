@@ -185,6 +185,7 @@ VIEWS.home = () => {
       <a class="btn" href="#/scan"><span class="ico">📷</span>${R('カードをカメラで{読|よ}む')}</a>
       <a class="btn" href="#/select"><span class="ico">🃏</span>${R('{一覧|いちらん}から{選|えら}ぶ')}</a>
       <a class="btn" href="#/zukan"><span class="ico">📖</span>${R('カード{図鑑|ずかん}（{見|み}るだけ）')}</a>
+      <a class="btn" href="#/look"><span class="ico">🔎</span>${R('このカードなに？ カメラで{調|しら}べる')}</a>
       <a class="btn" href="#/saved"><span class="ico">🔖</span>${R('{保存|ほぞん}したルート')}${S.saved.length ? `（${S.saved.length}）` : ''}</a>
       <a class="btn" href="#/rules"><span class="ico">🎲</span>${R('{遊|あそ}び{方|かた}')}</a>
       <a class="btn" href="#/help"><span class="ico">❓</span>${R('アプリの{使|つか}い{方|かた}')}</a>
@@ -279,6 +280,7 @@ function zukanList() {
     title: R('カード{図鑑|ずかん}'), back: false,
     html: `
     <p class="muted" style="margin-top:0">${R('{気|き}になった{建物|たてもの}をおすと、カードより{少|すこ}しくわしい{話|はなし}と、{文化遺産|ぶんかいさん}オンラインへのリンクが{見|み}られるよ。')}</p>
+    <a class="btn primary" href="#/look" style="margin-bottom:12px"><span class="ico">📷</span>${R('カードをカメラで{調|しら}べる')}</a>
     ${searchBox('zq', S.zq, '岡崎')}
     <div class="chips" role="group" aria-label="区分">${cats.map(([v, l]) => `<button class="chip" data-act="zcat" data-v="${v}" aria-pressed="${S.zcat === v}">${l}</button>`).join('')}</div>
     <p class="count" id="zcount"></p>
@@ -454,6 +456,22 @@ VIEWS.saved = () => ({
   after() { $('#importFile').addEventListener('change', importFile); },
 });
 
+/** カメラで調べる：プレイ中に「このカードなんだろう？」と思ったとき用。ルートには入れず、図鑑のページを開く */
+VIEWS.look = () => ({
+  title: R('カードを{調|しら}べる'), back: true,
+  html: `
+  <p class="muted" style="margin-top:0">${R('{知|し}りたいカードを{枠|わく}に{合|あ}わせると、{図鑑|ずかん}のページが{開|ひら}くよ。ルートには{入|はい}らないよ。')}</p>
+  <div class="cam" id="cam"><video id="video" playsinline muted></video>
+    <div class="frame" hidden id="frame"><i></i><i></i><i></i><i></i></div>
+    <div class="msg" id="camMsg">${R('カメラを{準備|じゅんび}しているよ…')}</div>
+  </div>
+  <p class="scan-status" id="scanStatus">${R('カードを{枠|わく}にぴったり{合|あ}わせてね')}</p>
+  <div id="cand" class="cand" hidden></div>
+  <button class="btn small" data-act="checkNow" id="checkNow" style="width:100%" hidden>🔍 ${R('いま{調|しら}べる')}</button>
+  <p class="muted" style="font-size:14px">${R('{明|あか}るい{所|ところ}で、{真上|まうえ}から{映|うつ}すと{読|よ}みやすいよ。{読|よ}めないときは「ずかん」の{検索|けんさく}を{使|つか}ってね。')}</p>`,
+  after() { scanMode = 'look'; startScan(); },
+});
+
 VIEWS.scan = () => ({
   title: R('カードを{読|よ}む'), back: true,
   html: `
@@ -471,7 +489,7 @@ VIEWS.scan = () => ({
     <span class="num" id="selnum"></span>
     <a class="btn primary" href="#/route" id="toRoute">${R('ルートを{見|み}る ›')}</a>
   </div></div>`,
-  after() { updateDock(); renderScanned(); startScan(); },
+  after() { scanMode = 'route'; updateDock(); renderScanned(); startScan(); },
 });
 
 VIEWS.photo = () => ({
@@ -687,6 +705,7 @@ VIEWS.help = () => {
     ${L('カードをおすと、{大|おお}きなイラスト、{名前|なまえ}、{点数|てんすう}、ひとこと、{説明|せつめい}、{場所|ばしょ}・{使|つか}いみち・つくりが{見|み}られる。')}
     ${L('「{地図|ちず}で{見|み}る」でGoogleマップ、「{文化遺産|ぶんかいさん}オンラインで{見|み}る」で、もっとくわしい{紹介|しょうかい}ページが{開|ひら}く。')}
     ${L('「ルートに{入|い}れる」「ルートからはずす」も、ここからできる。')}
+    ${L('プレイ{中|ちゅう}に「このカードなに？」と{思|おも}ったら、「ずかん」の「カードをカメラで{調|しら}べる」。カードを{映|うつ}すと、そのカードの{図鑑|ずかん}のページが{開|ひら}く（ルートには{入|はい}らない）。')}
     ${L('{下|した}の「ずかん」では、ルートに{入|い}れずに、ぜんぶのカードを{見|み}るだけで{楽|たの}しめる。カードより{少|すこ}しくわしい{話|はなし}・{見|み}どころ・{建|た}てた{年|とし}・{住所|じゅうしょ}と、{文化遺産|ぶんかいさん}オンラインのリンクがのっている。')}
   </ul>`)}
 
@@ -730,7 +749,7 @@ function router() {
   $('#main').innerHTML = v.html;
   document.title = page === 'home' ? 'たてものがたり' : `${v.title.replace(/<rt>.*?<\/rt>/g, '').replace(/<[^>]+>/g, '')} | たてものがたり`;
   if (v.after) v.after();
-  updateNav(page);
+  updateNav(page === 'look' ? 'zukan' : page);   // 調べる画面は、図鑑の仲間
   window.scrollTo(0, 0);
 }
 
@@ -874,6 +893,7 @@ const CAP = CardMatcher.SRC;                 // 読み取り画像 144px
 const CARD_IN_CAP = 120;                     // そのうちカードが入るはずの大きさ
 const GUIDE = 0.76;                          // 枠の大きさ（カメラ画面に対して）
 let stream = null, scanTimer = 0, qrDetector = null, matcherReady = null;
+let scanMode = 'route';   // 'route'：ルートに入れる ／ 'look'：調べる（図鑑を開く）
 let paused = false, lastTop = null, streak = 0, scannedNow = [];
 const cooldown = new Map();                  // id → この時刻まで同じカードを出さない
 
@@ -966,8 +986,11 @@ function propose(list, sure) {
   const box = $('#cand'); if (!box) return;
   const top = list[0];
   if (top.id === 'warp') {
-    cooldown.set('warp', Date.now() + 4000); toast('ワープカードは、ルートには入らないよ'); streak = 0; return;
+    cooldown.set('warp', Date.now() + 4000); streak = 0;
+    toast(scanMode === 'look' ? R('ワープカードだよ。ほかの{人|ひと}のワープカードをうばうと、{好|す}きな{場所|ばしょ}へ{行|い}ける') : 'ワープカードは、ルートには入らないよ');
+    return;
   }
+  if (scanMode === 'look' && sure) { lookOpen(top.id); return; }   // はっきり読めたら、すぐ図鑑へ
   paused = true; streak = 0;
   const st = $('#scanStatus'); if (st) st.innerHTML = R('{見|み}つけたよ！');
   if (navigator.vibrate) navigator.vibrate(40);
@@ -980,10 +1003,11 @@ function propose(list, sure) {
       <div><p class="cand-q">${sure ? 'このカードだね！' : 'このカードかな？'}</p>
       <p class="cand-nm">${R(c.name_ruby)}</p>${pt(c)}</div>
     </div>
-    ${inRoute ? `<p class="note">${R('このカードは、もうルートに{入|はい}っているよ。')}</p>` : `<button class="btn primary" data-act="accept" data-id="${c.id}">${R('ルートに{入|い}れる')}</button>`}
+    ${scanMode === 'look' ? `<button class="btn primary" data-act="lookOpen" data-id="${c.id}"><span class="ico">📖</span>${R('{図鑑|ずかん}で{見|み}る')}</button>`
+      : inRoute ? `<p class="note">${R('このカードは、もうルートに{入|はい}っているよ。')}</p>` : `<button class="btn primary" data-act="accept" data-id="${c.id}">${R('ルートに{入|い}れる')}</button>`}
     ${alts.length ? `<p class="muted" style="margin:12px 0 4px">${R('ちがうときは、こっちかな？')}</p>
-    <div class="cand-alts">${alts.map(a => `<button data-act="accept" data-id="${a.id}" style="--c:${a.color}">${art(a)}<span>${R(a.name_ruby)}</span></button>`).join('')}</div>` : ''}
-    <button class="btn ghost" data-act="retry" style="margin-top:10px">${inRoute ? R('つぎのカードを{読|よ}む') : R('もう{一度|いちど}{読|よ}む')}</button>`;
+    <div class="cand-alts">${alts.map(a => `<button data-act="${scanMode === 'look' ? 'lookOpen' : 'accept'}" data-id="${a.id}" style="--c:${a.color}">${art(a)}<span>${R(a.name_ruby)}</span></button>`).join('')}</div>` : ''}
+    <button class="btn ghost" data-act="retry" style="margin-top:10px">${inRoute && scanMode !== 'look' ? R('つぎのカードを{読|よ}む') : R('もう{一度|いちど}{読|よ}む')}</button>`;
   box.hidden = false; $('#checkNow').hidden = true;
   box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
@@ -1001,6 +1025,14 @@ ACT.accept = el => {
   closeCand(id);
 };
 ACT.retry = () => closeCand(lastTop);
+/** 調べる：図鑑のそのカードのページへ（もどると、またカメラで調べられる） */
+function lookOpen(id) {
+  if (!BYID.has(id)) return;
+  cooldown.set(id, Date.now() + 5000);
+  if (navigator.vibrate) navigator.vibrate(40);
+  location.hash = `#/zukan/${id}`;
+}
+ACT.lookOpen = el => lookOpen(Number(el.dataset.id));
 ACT.checkNow = () => { if (!paused) tick(true); };
 
 function cardFromText(text) {
