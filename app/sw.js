@@ -1,5 +1,5 @@
 /* オフラインでも開けるようにする。データや写真を変えたら VERSION を上げる */
-const VERSION = 'tatemono-v18-24';
+const VERSION = 'tatemono-v18-28';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'matcher.js', 'dots.js', 'photoreader.js', 'tripText.js', 'data/cards.json', 'data/trip_text.json', 'data/card_more.json', 'img/stamp11e/1.png', 'img/stamp11e/2.png', 'img/stamp11e/3.png', 'img/stamp11e/4.png', 'img/stamp11e/5.png', 'img/stamp11e/6.png', 'img/stamp11e/7.png', 'img/stamp11e/8.png', 'img/stamp11e/9.png', 'img/stamp11e/10.png', 'img/stamp11e/11.png', 'img/stamp11e/12.png', 'manifest.webmanifest', 'icon.svg', 'icon-192.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

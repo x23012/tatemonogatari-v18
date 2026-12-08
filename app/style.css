@@ -2,15 +2,21 @@
   --kokuho: #8a1c24;
   --juubun: #2c5a8c;
   --touroku: #4f8a55;
-  --bg: #f6ecd6;
-  --paper: #fffaf0;
-  --ink: #222222;
-  --ink-2: #5a5248;
-  --line: #e2d4b4;
-  --accent: #8a1c24;
-  --radius: 14px;
-  --tabs: 62px;   /* 下のナビの高さ（安全領域はのぞく） */
-  --shadow: 0 2px 0 rgba(80, 60, 20, .12);
+  /* 参考デザイン：紺 × からし色。白いカードを、うすい灰色の上にのせる */
+  --navy: #2d4566;
+  --navy-d: #1f3350;
+  --gold: #e3b064;
+  --gold-d: #c9923f;
+  --gold-l: #fbf0dc;
+  --bg: #eef0f3;
+  --paper: #ffffff;
+  --ink: #1f2b3d;
+  --ink-2: #5d6878;
+  --line: #dde2e8;
+  --accent: #2d4566;
+  --radius: 16px;
+  --tabs: 64px;   /* 下のナビの高さ（安全領域はのぞく） */
+  --shadow: 0 4px 14px rgba(31, 51, 80, .09);
   --font: "BIZ UDPGothic", "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Meiryo", sans-serif;
 }
 
@@ -420,8 +426,8 @@ p { margin: 8px 0; }
 }
 .zk:focus-visible { outline: 3px solid var(--juubun); outline-offset: 2px; }
 .zk .zk-ph { width: 100%; height: auto; }
-.zk-nm { padding: 6px 10px 0; font-weight: 700; font-size: 16px; line-height: 1.6; }
-.zk-sub { padding: 0 10px 8px; font-size: 13px; color: var(--ink-2); }
+.zk-nm { padding: 6px 52px 0 10px; font-weight: 700; font-size: 16px; line-height: 1.6; }
+.zk-sub { padding: 0 52px 8px 10px; font-size: 13px; color: var(--ink-2); }
 .zk-more { margin: 18px 0 8px; }
 .zk-more h3 { margin: 16px 0 4px; }
 .zk-more p { line-height: 1.9; }
@@ -436,3 +442,214 @@ p { margin: 8px 0; }
 @keyframes slideNext { from { transform: translateX(40px); opacity: .3; } to { transform: none; opacity: 1; } }
 @keyframes slidePrev { from { transform: translateX(-40px); opacity: .3; } to { transform: none; opacity: 1; } }
 html, body { overflow-x: clip; }   /* スライドの動きで横にはみ出しても、横スクロールを出さない */
+
+/* カード図鑑のくわしい画面：絵を上に固定して、文字だけが下を流れる */
+.detail-fix {
+  position: sticky; top: calc(56px + env(safe-area-inset-top)); z-index: 5;
+  margin: -16px -16px 0; padding: 8px 16px;
+  background: var(--bg, #f6ecd6);
+  border-bottom: 1px solid var(--line);
+  box-shadow: 0 6px 8px -6px rgba(0, 0, 0, .18);
+}
+.detail-fix .pic.detail-photo { height: 30vh; min-height: 0; width: auto; max-width: 100%; object-fit: contain; }
+
+/* カード一覧：右下の「＋」でルートに入れる */
+.zk-grid li { position: relative; }
+.zk-add {
+  position: absolute; bottom: 12px; right: 8px;
+  width: 44px; height: 44px; border-radius: 50%;
+  border: 2px solid var(--ink); background: #fff; color: var(--ink);
+  font-size: 24px; font-weight: 700; line-height: 1; cursor: pointer;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, .25);
+}
+.zk-add[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.zk-grid li.on .zk { outline: 3px solid var(--accent); outline-offset: -1px; }
+
+/* ホーム：上のバーを出さず、スクロールしないで全部見える1画面に */
+body[data-page="home"] .bar { display: none; }
+body[data-page="home"] main { padding: calc(12px + env(safe-area-inset-top)) 16px calc(6px + var(--tabs) + env(safe-area-inset-bottom)); }
+body[data-page="home"] .hero { padding: 16px 14px 12px; margin-bottom: 12px; }
+body[data-page="home"] .hero .stripes { margin: -16px -14px 12px; }
+body[data-page="home"] .hero h2 { font-size: 30px; margin: 0 0 2px; }
+body[data-page="home"] .hero p { font-size: 15px; }
+body[data-page="home"] .hero-photos { margin-top: 10px; }
+body[data-page="home"] .hero-photos .pic { aspect-ratio: 16 / 10; height: auto; object-fit: cover; }
+body[data-page="home"] .resume { padding: 8px 12px; margin-bottom: 10px; }
+body[data-page="home"] .resume b { font-size: 17px; }
+.r-ico { font-size: 26px; }
+.home-main { margin-bottom: 10px; }
+.home-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  min-height: 84px; padding: 8px 6px; text-align: center; text-decoration: none; color: var(--ink);
+  background: var(--paper); border: 2px solid var(--ink); border-radius: var(--radius); box-shadow: 0 3px 0 var(--ink);
+}
+.tile:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+.tile:focus-visible, .home-help:focus-visible { outline: 3px solid var(--juubun); outline-offset: 2px; }
+.tile .ico { font-size: 26px; line-height: 1.1; }
+.tile b { font-size: 16px; line-height: 1.5; }
+.tile small { font-size: 12px; color: var(--ink-2); line-height: 1.3; }
+.home-help {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 48px; margin-top: 8px; font-weight: 700; font-size: 16px; color: var(--juubun); text-decoration: none;
+}
+/* 背の低いスマホ：建物の絵をさらに細くして、1画面に収める */
+@media (max-height: 700px) {
+  body[data-page="home"] .hero-photos .pic { aspect-ratio: 16 / 7; }
+  body[data-page="home"] .hero h2 { font-size: 26px; }
+  .tile { min-height: 76px; }
+}
+@media (max-height: 600px) {
+  body[data-page="home"] .hero-photos { display: none; }
+}
+.home-help.first { background: #fff3d6; border: 2px solid var(--accent); border-radius: var(--radius); color: var(--accent); }
+body[data-page="home"] .resume { min-height: 48px; }
+@media (max-height: 660px) {
+  body[data-page="home"] .hero { padding-top: 12px; margin-bottom: 10px; }
+  body[data-page="home"] .hero .stripes { margin-top: -12px; margin-bottom: 10px; }
+  body[data-page="home"] .hero-photos .pic { aspect-ratio: 16 / 6; }
+  .tile { min-height: 70px; padding: 6px; }
+  .home-grid { gap: 8px; }
+  .home-help { margin-top: 4px; }
+}
+@media (max-height: 600px) {
+  .tile small { display: none; }
+  .tile { min-height: 60px; }
+}
+/* 背の高いスマホ：あまった分、絵とボタンを大きく */
+@media (min-height: 780px) {
+  body[data-page="home"] .hero-photos .pic { aspect-ratio: 1 / 1; }
+  body[data-page="home"] .home-main { min-height: 68px; }
+  .tile { min-height: 104px; }
+}
+@media (max-width: 340px) {
+  body[data-page="home"] .hero p { font-size: 13px; }
+  body[data-page="home"] .hero h2 { font-size: 24px; }
+}
+
+
+/* ================================================================
+   参考デザインに合わせた見た目（紺 × からし色・白いカード・丸い角）
+   ボタンの大きさ・位置は前と同じ。色と形だけを変える
+   ================================================================ */
+body { background: var(--bg); background-image: none; }
+a { color: var(--navy); }
+
+/* 上の帯：からし色。下の角を丸く */
+.bar {
+  background: var(--gold); border-bottom: 0; backdrop-filter: none;
+  border-radius: 0 0 22px 22px; box-shadow: 0 4px 12px rgba(201, 146, 63, .25);
+  min-height: 58px;
+}
+.bar-title { color: var(--navy-d); font-size: 19px; letter-spacing: .04em; }
+.bar-title rt { color: var(--navy-d); }
+.back { color: var(--navy-d); font-size: 17px; }
+
+/* ボタン：白いカード形。いちばん大事なものは紺 */
+.btn {
+  border: 0; background: var(--paper); color: var(--navy);
+  border-radius: 14px; box-shadow: var(--shadow); letter-spacing: .03em;
+  transition: transform .08s, box-shadow .08s;
+}
+.btn:active { transform: scale(.98); box-shadow: 0 2px 6px rgba(31, 51, 80, .12); }
+.btn.primary { background: var(--navy); color: #fff; box-shadow: 0 6px 14px rgba(31, 51, 80, .28); }
+.btn.primary rt, .btn.blue rt { color: inherit; }
+.btn.blue { background: var(--gold); color: var(--navy-d); box-shadow: 0 6px 14px rgba(201, 146, 63, .3); }
+.btn.ghost { background: transparent; border: 2px solid var(--line); box-shadow: none; color: var(--ink-2); }
+.btn:focus-visible, .tile:focus-visible, .chip:focus-visible { outline: 3px solid var(--gold-d); outline-offset: 2px; }
+
+/* カード・箱：線を消して、白＋やわらかい影 */
+.item, .panel, .facts, .photo-guide, .help-toc, .rules .box, .rules figure, .ritems li, .rbox, .rpts, .rbadges div,
+.zk-online, .photo-row, .cand, .tabi, .stop .card {
+  background: var(--paper); border-color: transparent; box-shadow: var(--shadow);
+}
+.item.on { border-color: var(--navy); box-shadow: 0 0 0 2px var(--navy), var(--shadow); }
+.item .band, .stop .card { border-left-color: var(--c); }
+.item.on .check span { background: var(--navy); border-color: var(--navy); }
+.check { border-left: 1px solid var(--line); }
+.check span { border-color: #c3cad3; }
+.facts { border-radius: var(--radius); }
+.cand { border: 0; }
+.panel h3 { color: var(--navy); }
+
+/* 検索・ボタンのしぼりこみ */
+.search { border: 0; background: var(--paper); box-shadow: var(--shadow); border-radius: 14px; }
+.search:focus { outline: 3px solid var(--gold); }
+.chip { border: 0; background: var(--paper); color: var(--navy); box-shadow: 0 2px 6px rgba(31, 51, 80, .08); }
+.chip[aria-pressed="true"] { background: var(--c, var(--navy)); color: #fff; }
+.seg button { border: 0; background: var(--bg); color: var(--navy); }
+.seg button[aria-pressed="true"] { background: var(--navy); color: #fff; }
+.toggle input, .photo-use input { accent-color: var(--navy); }
+
+/* 下のナビ：白・上の角を丸く。アイコンはからし色、いまの画面は紺 */
+.tabs {
+  background: var(--paper); border-top: 0;
+  border-radius: 22px 22px 0 0; box-shadow: 0 -4px 16px rgba(31, 51, 80, .1);
+}
+.tab { color: #8b95a3; gap: 2px; }
+.tab-ico { filter: none; opacity: 1; color: var(--gold); display: flex; }
+.tab[aria-current="page"] { color: var(--navy); }
+.tab[aria-current="page"] .tab-ico { color: var(--navy); }
+.tab[aria-current="page"]::before { left: 30%; right: 30%; height: 4px; background: var(--navy); }
+.tab-badge { background: var(--navy); top: -6px; right: -12px; border: 2px solid #fff; height: 22px; line-height: 18px; }
+
+/* ルートの番号と線 */
+.stop .no { background: var(--navy); }
+.stop::before { background: repeating-linear-gradient(var(--gold) 0 6px, transparent 6px 11px); }
+.ibtn { border: 0; background: var(--bg); color: var(--navy); }
+.ibtn.go { background: var(--gold-l); color: var(--navy-d); }
+.note { background: var(--gold-l); }
+.banner { background: var(--navy); }
+.month { background: var(--navy); }
+.tabi::before { background: var(--gold); }
+.tabi-label { color: var(--gold-d); }
+
+/* 下のバー（カメラで読むとき） */
+.dock { background: rgba(255, 255, 255, .97); border-top: 0; box-shadow: 0 -4px 12px rgba(31, 51, 80, .08); }
+.dock .num b { color: var(--navy); }
+.toast { background: var(--navy-d); }
+
+/* カメラ・写真 */
+.cam { border: 0; box-shadow: var(--shadow); }
+.photo-overview { border: 0; box-shadow: var(--shadow); }
+.month-sel, .card-sel { border-color: var(--line); }
+
+/* 使い方・遊び方 */
+.help-toc button { color: var(--navy); }
+.help-sec h2 { border-bottom-color: var(--gold); color: var(--navy); }
+.help-steps > li::before { background: var(--navy); }
+
+/* カード図鑑 */
+.zk { border: 0; box-shadow: var(--shadow); border-bottom: 6px solid var(--c); }
+.zk-add { border: 0; background: var(--gold-l); color: var(--navy); box-shadow: 0 2px 6px rgba(31, 51, 80, .2); }
+.zk-add[aria-pressed="true"] { background: var(--navy); color: #fff; }
+.zk-grid li.on .zk { outline: 3px solid var(--navy); outline-offset: -1px; }
+.pic.detail-photo { border: 0; box-shadow: var(--shadow); }
+.detail-fix { top: calc(58px + env(safe-area-inset-top)); background: var(--bg); border-bottom: 0; }
+.catch { text-decoration-color: var(--gold); }
+.tag { color: var(--navy); }
+
+/* ホーム：紺のカードに題字（参考の「はじめの画面」の形） */
+.hero { background: var(--navy); border: 0; color: #fff; box-shadow: 0 8px 20px rgba(31, 51, 80, .25); border-radius: 22px; }
+.hero h2 { color: #fff; letter-spacing: .1em; }
+.hero p { color: var(--gold); font-weight: 700; }
+.hero p rt { color: var(--gold); }
+.hero .stripes { display: none; }
+body[data-page="home"] .hero { padding-top: 14px; }
+.hero-photos .pic { border-radius: 12px; }
+.resume { background: var(--paper); border: 0; box-shadow: var(--shadow); border-left: 6px solid var(--gold); }
+.resume b { color: var(--navy); }
+.tile { border: 0; background: var(--paper); box-shadow: var(--shadow); border-radius: 18px; color: var(--navy); }
+.tile:active { transform: scale(.97); box-shadow: 0 2px 6px rgba(31, 51, 80, .12); }
+.tile .ico {   /* 参考の「Flight / Car Hires / Hotels」の丸いアイコン */
+  width: 44px; height: 44px; border-radius: 50%; background: var(--gold-l);
+  display: flex; align-items: center; justify-content: center; font-size: 22px; margin-bottom: 2px;
+}
+.tile b { color: var(--navy); }
+.home-help { color: var(--navy); }
+.home-help.first { background: var(--gold-l); border: 0; color: var(--navy-d); box-shadow: var(--shadow); }
+@media (max-height: 700px) { .tile .ico { width: 38px; height: 38px; font-size: 20px; } }
+@media (max-height: 660px) { .tile .ico { width: 34px; height: 34px; font-size: 18px; } }
+@media (min-height: 780px) { .tile .ico { width: 52px; height: 52px; font-size: 26px; } }
+/* 白い箱の中の白いボタンは見分けにくいので、うすい灰色にする */
+:is(.panel, .photo-guide, .cand, .zk-online, .rules .box, .help-toc, .facts) .btn:not(.primary):not(.blue):not(.ghost) { background: var(--bg); box-shadow: none; }

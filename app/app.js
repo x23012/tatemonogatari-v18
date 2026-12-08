@@ -2,7 +2,6 @@
 'use strict';
 
 const LS_CUR = 'tatemono.current.v1';
-const LS_SAVED = 'tatemono.saved.v1';
 const LS_PREF = 'tatemono.pref.v1';
 const LS_MONTHS = 'tatemono.months.v1';
 const MAX_WAYPOINTS = 9;
@@ -14,10 +13,8 @@ let CARDS = [];
 const BYID = new Map();
 const S = {
   cur: load(LS_CUR, []),           // いま選んでいるカードID（並び＝ルート順）
-  saved: load(LS_SAVED, []),       // [{id, name, date, cards:[...]}]
-  pref: Object.assign({ mode: 'transit', fromHere: false }, load(LS_PREF, {})),
+  pref: Object.assign({ mode: 'transit', fromHere: false, zsort: 'kana' }, load(LS_PREF, {})),   // zsort：カード一覧の並び（kana 50音順 / pts 点数順）
   months: load(LS_MONTHS, {}),     // カードID → スタンプの月（写真まとめ読みで入れたとき）
-  q: '', cat: '', region: '', pts: 0,   // 一覧から選ぶ：しぼりこみ
   zq: '', zcat: '',                       // 図鑑：しぼりこみ
   by: { name: true, area: true },         // 検索のことばを、名前・地域のどちらで（両方も）さがすか
 };
@@ -26,7 +23,6 @@ const S = {
 function load(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } }
 function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 保存できない環境 */ } }
 const saveCur = () => { save(LS_CUR, S.cur); updateNav(); };   // ルートの数を下のナビにも出す
-const saveSaved = () => save(LS_SAVED, S.saved);
 const savePref = () => save(LS_PREF, S.pref);
 const saveMonths = () => save(LS_MONTHS, S.months);
 const $ = (s, r = document) => r.querySelector(s);
@@ -35,7 +31,6 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const R = s => esc(s).replace(/\{([^|}]+)\|([^}]+)\}/g, '<ruby>$1<rt>$2</rt></ruby>');
 const stripRuby = s => String(s ?? '').replace(/\{([^|}]+)\|[^}]+\}/g, '$1');
 const BASE = () => location.origin + location.pathname.replace(/index\.html$/, '');
-const fmtDate = t => { const d = new Date(t); return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`; };
 
 let toastTimer;
 function toast(msg) {
@@ -46,7 +41,7 @@ function toast(msg) {
 /* 建物の写真は著作権のため使わない。かわりに2種類の絵を使う */
 /** カードの絵（イラスト版のカードの表。点数や名前つき）：一覧と、読みとったカードの確認に。illust/<id>.jpg */
 const art = (c, cls = '') => `<img class="art ${cls}" src="illust/${esc(c.id)}.jpg" alt="${esc(c.name)}のカード" loading="lazy" decoding="async" width="360" height="360">`;
-/** 建物のイラスト（点数や名前のない素材の絵）：選んだ後の画面（くわしい・ルート・ホーム・保存）に。
+/** 建物のイラスト（点数や名前のない素材の絵）：選んだ後の画面（くわしい・ルート・ホーム）に。
  * big：くわしい画面用の大きい絵（art/l/、横800px）。ふだんは軽い絵（art/、横360px） */
 const pic = (c, cls = '', big = false) => `<img class="pic ${cls}" src="art/${big ? 'l/' : ''}${esc(c.id)}.jpg" alt="${esc(c.name)}のイラスト" loading="lazy" decoding="async">`;
 const pt = (c, big = false) => `<span class="pt${big ? ' big' : ''}" style="--c:${c.color}" aria-label="${c.points}点"><b>${c.points}</b><small>てん</small></span>`;
@@ -67,7 +62,7 @@ const searchBox = (id, value, ex) => `
     <div class="chips by" role="group" aria-label="さがす所"><span class="by-label">${R('さがす{所|ところ}')}</span>${BY.map(([v, l]) => `<button class="chip" data-act="by" data-v="${v}" aria-pressed="${S.by[v]}">${l}</button>`).join('')}</div>`;
 /** くわしい画面（カード・図鑑）の上の部分：大きなイラスト・点数・区分・名前・ひとこと・説明 */
 const cardHead = c => `
-    ${pic(c, 'detail-photo', true)}
+    <div class="detail-fix">${pic(c, 'detail-photo', true)}</div>
     <div class="detail-head">${pt(c, true)}<div><span class="tag">${esc(c.category)}</span><h2>${R(c.name_ruby)}</h2></div></div>
     ${c.other_name ? `<p class="alias">べつの名前：${esc(c.other_name)}</p>` : ''}
     <p class="catch" style="--c:${c.color}">${esc(c.catchphrase)}</p>
@@ -154,15 +149,6 @@ function addCard(id, quiet) {
   if (!quiet) toast(`${esc(BYID.get(id).name)}を入れたよ`);
   return true;
 }
-function saveRoute(ids) {
-  const first = BYID.get(ids[0]);
-  const name = ids.length > 1 ? `${first.name} ほか${ids.length - 1}か所` : first.name;
-  const r = { id: Date.now().toString(36), name, date: Date.now(), cards: ids.slice() };
-  S.saved.unshift(r); saveSaved();
-  toast('保存したよ');
-  return r;
-}
-
 /* ---------- 画面 ---------- */
 const VIEWS = {};
 
@@ -178,53 +164,21 @@ VIEWS.home = () => {
       <p>${R('{持|も}っているカードで、{本当|ほんとう}にめぐる{旅|たび}へ。')}</p>
       <div class="hero-photos">${picks.map(c => pic(c)).join('')}</div>
     </section>
-    ${S.pref.helpSeen ? '' : `<a class="resume first" href="#/help"><span style="font-size:28px">🔰</span><span style="flex:1"><b>${R('はじめての{人|ひと}へ')}</b><br><span class="muted">${R('アプリの{使|つか}い{方|かた}を{見|み}る')}</span></span><span aria-hidden="true">›</span></a>`}
-    ${n ? `<a class="resume" href="#/route"><span style="font-size:28px">🗺️</span><span style="flex:1"><b>つくりかけのルート</b><br><span class="muted">${n}か所 ・ つづきを見る</span></span><span aria-hidden="true">›</span></a>` : ''}
-    <div class="stack">
-      <a class="btn primary" href="#/photo"><span class="ico">🗓️</span>${R('{写真|しゃしん}1まいで まとめて{読|よ}む')}</a>
-      <a class="btn" href="#/scan"><span class="ico">📷</span>${R('カードをカメラで{読|よ}む')}</a>
-      <a class="btn" href="#/select"><span class="ico">🃏</span>${R('{一覧|いちらん}から{選|えら}ぶ')}</a>
-      <a class="btn" href="#/zukan"><span class="ico">📖</span>${R('カード{図鑑|ずかん}（{見|み}るだけ）')}</a>
-      <a class="btn" href="#/look"><span class="ico">🔎</span>${R('このカードなに？ カメラで{調|しら}べる')}</a>
-      <a class="btn" href="#/saved"><span class="ico">🔖</span>${R('{保存|ほぞん}したルート')}${S.saved.length ? `（${S.saved.length}）` : ''}</a>
-      <a class="btn" href="#/rules"><span class="ico">🎲</span>${R('{遊|あそ}び{方|かた}')}</a>
-      <a class="btn" href="#/help"><span class="ico">❓</span>${R('アプリの{使|つか}い{方|かた}')}</a>
-    </div>
-    <p class="muted" style="margin-top:20px">${R('ゲームの{最後|さいご}に{持|も}っていたカードを{入|い}れると、めぐるルートができるよ。1{日|にち}でぜんぶ{回|まわ}らなくてOK。{季節|きせつ}ごとに{少|すこ}しずつ{会|あ}いに{行|い}こう。')}</p>`,
+    ${n ? `<a class="resume" href="#/route"><span class="r-ico" aria-hidden="true">🗺️</span><b style="flex:1">つくりかけのルート</b><span class="muted">${n}か所</span><span aria-hidden="true">›</span></a>` : ''}
+    <a class="btn primary home-main" href="#/photo"><span class="ico">🗓️</span>${R('{写真|しゃしん}1まいで まとめて{読|よ}む')}</a>
+    <nav class="home-grid" aria-label="ほかの入れ方と見る">
+      <a class="tile" href="#/scan"><span class="ico" aria-hidden="true">📷</span><b>${R('カメラで{読|よ}む')}</b><small>${R('1まいずつ{入|い}れる')}</small></a>
+      <a class="tile" href="#/zukan"><span class="ico" aria-hidden="true">📖</span><b>${R('カード{一覧|いちらん}')}</b><small>${R('{見|み}る・＋で{入|い}れる')}</small></a>
+      <a class="tile" href="#/look"><span class="ico" aria-hidden="true">🔎</span><b>${R('このカードなに？')}</b><small>${R('カメラで{調|しら}べる')}</small></a>
+      <a class="tile" href="#/rules"><span class="ico" aria-hidden="true">🎲</span><b>${R('{遊|あそ}び{方|かた}')}</b><small>${R('ゲームのルール')}</small></a>
+    </nav>
+    ${S.pref.helpSeen
+      ? `<a class="home-help" href="#/help"><span aria-hidden="true">❓</span><span>${R('アプリの{使|つか}い{方|かた}')}</span><span aria-hidden="true">›</span></a>`
+      : `<a class="home-help first" href="#/help"><span aria-hidden="true">🔰</span><span>${R('はじめての{人|ひと}へ：アプリの{使|つか}い{方|かた}')}</span><span aria-hidden="true">›</span></a>`}`,
   };
 };
 
-VIEWS.select = () => {
-  const cats = [['', 'すべての区分'], ...CATS.map(v => [v, v])];
-  const pts = [0, 6, 5, 4, 3, 2, 1];
-  const regions = ['', ...new Set(CARDS.map(c => c.region))];
-  return {
-    title: R('カードを{選|えら}ぶ'), back: true,
-    html: `
-    ${searchBox('q', S.q, '犬山')}
-    <div class="chips" role="group" aria-label="点数（マークの色）">${pts.map(v => `<button class="chip" data-act="pts" data-v="${v}" aria-pressed="${S.pts === v}" ${v ? `style="--c:${POINT_COLOR[v]};border-color:${POINT_COLOR[v]}"` : ''}>${v ? `${v}てん` : 'すべての点数'}</button>`).join('')}</div>
-    <div class="chips" role="group" aria-label="区分">${cats.map(([v, l]) => `<button class="chip" data-act="cat" data-v="${v}" aria-pressed="${S.cat === v}">${l}</button>`).join('')}</div>
-    <div class="chips" role="group" aria-label="地区">${regions.map(v => `<button class="chip" data-act="region" data-v="${esc(v)}" aria-pressed="${S.region === v}">${v ? esc(v) : 'どこでも'}</button>`).join('')}</div>
-    <p class="count" id="count"></p>
-    <ul class="list" id="list"></ul>
-    <div class="dock"><div class="dock-in">
-      <span class="num" id="selnum"></span>
-      <a class="btn primary" href="#/route" id="toRoute">${R('ルートを{見|み}る ›')}</a>
-    </div></div>`,
-    after() {
-      $('#q').addEventListener('input', e => { S.q = e.target.value; renderList(); });
-      renderList(); updateDock();
-    },
-  };
-};
-
-function filtered() {
-  const q = S.q.trim().toLowerCase();
-  return CARDS.filter(c =>
-    (!S.cat || c.category === S.cat) &&
-    (!S.pts || c.points === S.pts) &&
-    (!S.region || c.region === S.region) && matchQ(c, q));
-}
+/** カードの1行（カメラで読んだカードの一覧）：絵・名前・点数と、右のチェック */
 function itemHtml(c) {
   const on = S.cur.includes(c.id);
   return `<li class="item${on ? ' on' : ''}" style="--c:${c.color}" data-id="${c.id}">
@@ -237,38 +191,11 @@ function itemHtml(c) {
     <button class="check" data-act="toggle" data-id="${c.id}" aria-pressed="${on}" aria-label="${esc(c.name)}を${on ? 'はずす' : '選ぶ'}"><span>${on ? '✓' : ''}</span></button>
   </li>`;
 }
-function renderList() {
-  const list = filtered();
-  $('#list').innerHTML = list.map(itemHtml).join('') || `<li class="empty">見つからなかったよ。ことばを かえてみてね。</li>`;
-  $('#count').textContent = `${list.length}まい`;
-}
 function updateDock() {
   const n = S.cur.length, el = $('#selnum'); if (!el) return;
   el.innerHTML = `<b>${n}</b>まい<br><span class="muted" style="font-size:12px">めやす 6〜8</span>`;
   $('#toRoute').toggleAttribute('disabled', n === 0);
 }
-
-VIEWS.card = id => {
-  const c = BYID.get(Number(id));
-  if (!c) return VIEWS.notfound();
-  const on = S.cur.includes(c.id);
-  return {
-    title: R('くわしく'), back: true,
-    html: `${cardHead(c)}
-    <dl class="facts">
-      <dt>ばしょ</dt><dd>${esc(c.city)}（${esc(c.region)}）</dd>
-      <dt>時代</dt><dd>${esc(c.era)}</dd>
-      <dt>使いみち</dt><dd>${esc(c.use)}</dd>
-      <dt>つくり</dt><dd>${esc(c.structure)}</dd>
-    </dl>
-    <div class="stack">
-      <button class="btn ${on ? '' : 'primary'}" data-act="toggleDetail" data-id="${c.id}">${on ? R('ルートからはずす') : R('ルートに{入|い}れる')}</button>
-      <a class="btn blue" href="${searchUrl(c)}" target="_blank" rel="noopener"><span class="ico">📍</span>${R('{地図|ちず}で{見|み}る')}</a>
-      <a class="btn ghost" href="#/zukan/${c.id}"><span class="ico">📖</span>${R('{図鑑|ずかん}で もう{少|すこ}しくわしく{見|み}る')}</a>
-      ${c.heritage_url ? `<a class="btn ghost" href="${esc(c.heritage_url)}" target="_blank" rel="noopener"><span class="ico">🏛️</span>${R('{文化遺産|ぶんかいさん}オンラインで{見|み}る')}</a>` : ''}
-    </div>`,
-  };
-};
 
 /* ---------- カード図鑑（見るだけ） ---------- */
 let MORE = {};   // data/card_more.json：文化遺産オンラインの解説をもとにした、カードより少しくわしい情報
@@ -277,11 +204,12 @@ VIEWS.zukan = id => (id !== undefined && id !== '' ? zukanDetail(id) : zukanList
 function zukanList() {
   const cats = [['', 'すべて'], ...CATS.map(v => [v, v])];
   return {
-    title: R('カード{図鑑|ずかん}'), back: false,
+    title: R('カード{一覧|いちらん}'), back: false,
     html: `
-    <p class="muted" style="margin-top:0">${R('{気|き}になった{建物|たてもの}をおすと、カードより{少|すこ}しくわしい{話|はなし}と、{文化遺産|ぶんかいさん}オンラインへのリンクが{見|み}られるよ。')}</p>
+    <p class="muted" style="margin-top:0">${R('{右下|みぎした}の「＋」で、ルートに{入|い}れられるよ。{建物|たてもの}をおすと、くわしい{話|はなし}が{見|み}られるよ。')}</p>
     <a class="btn primary" href="#/look" style="margin-bottom:12px"><span class="ico">📷</span>${R('カードをカメラで{調|しら}べる')}</a>
     ${searchBox('zq', S.zq, '岡崎')}
+    <div class="chips by" role="group" aria-label="ならべかた"><span class="by-label">${R('ならび')}</span>${ZSORT.map(([v, l]) => `<button class="chip" data-act="zsort" data-v="${v}" aria-pressed="${S.pref.zsort === v}">${R(l)}</button>`).join('')}</div>
     <div class="chips" role="group" aria-label="区分">${cats.map(([v, l]) => `<button class="chip" data-act="zcat" data-v="${v}" aria-pressed="${S.zcat === v}">${l}</button>`).join('')}</div>
     <p class="count" id="zcount"></p>
     <ul class="zk-grid" id="zlist"></ul>`,
@@ -291,14 +219,17 @@ function zukanList() {
     },
   };
 }
+/** カード一覧の並び。点数順は高い順、同じ点数の中は50音順（CARDS は、はじめから50音順） */
+const zukanOrder = () => S.pref.zsort === 'pts' ? [...CARDS].sort((a, b) => b.points - a.points) : CARDS;
+const ZSORT = [['kana', '50{音|おん}{順|じゅん}'], ['pts', '{点数|てんすう}の{高|たか}い{順|じゅん}']];
 function renderZukan() {
   const q = S.zq.trim().toLowerCase();
-  const list = CARDS.filter(c => (!S.zcat || c.category === S.zcat) && matchQ(c, q));
-  $('#zlist').innerHTML = list.map(c => `<li><a class="zk" href="#/zukan/${c.id}" style="--c:${c.color}">
+  const list = zukanOrder().filter(c => (!S.zcat || c.category === S.zcat) && matchQ(c, q));
+  $('#zlist').innerHTML = list.map(c => { const on = S.cur.includes(c.id); return `<li class="${on ? 'on' : ''}"><a class="zk" href="#/zukan/${c.id}" style="--c:${c.color}">
       ${art(c, 'zk-ph')}
       <span class="zk-nm">${R(c.name_ruby)}</span>
       <span class="zk-sub">${esc(c.city)}</span>
-    </a></li>`).join('') || `<li class="empty">見つからなかったよ。ことばを かえてみてね。</li>`;
+    </a><button class="zk-add" type="button" data-act="ztoggle" data-id="${c.id}" aria-pressed="${on}" aria-label="${esc(c.name)}を${on ? 'ルートからはずす' : 'ルートに入れる'}">${on ? '✓' : '＋'}</button></li>`; }).join('') || `<li class="empty">見つからなかったよ。ことばを かえてみてね。</li>`;
   $('#zcount').textContent = `${list.length}まい`;
 }
 
@@ -306,11 +237,12 @@ function zukanDetail(id) {
   const c = BYID.get(Number(id));
   if (!c) return VIEWS.notfound();
   const m = MORE[c.id] || {};
-  const i = CARDS.indexOf(c), prev = CARDS[i - 1], next = CARDS[i + 1];
+  const order = zukanOrder(), i = order.indexOf(c), prev = order[i - 1], next = order[i + 1];   // となりは、一覧で選んだ並びのとおり
   const fact = (k, v) => v ? `<dt>${k}</dt><dd>${esc(v)}</dd>` : '';
   return {
     title: R('カード{図鑑|ずかん}'), back: true,
     html: `${cardHead(c)}
+    <button class="btn ${S.cur.includes(c.id) ? '' : 'primary'}" data-act="toggleDetail" data-id="${c.id}" style="width:100%;margin:6px 0">${S.cur.includes(c.id) ? R('ルートからはずす') : `＋ ${R('ルートに{入|い}れる')}`}</button>
     ${m.more ? `<section class="zk-more"><h3>${R('もう{少|すこ}しくわしく')}</h3><p>${esc(m.more)}</p>
       ${m.look && m.look.length ? `<h3>${R('{見|み}どころ')}</h3><ul class="zk-look">${m.look.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}</section>` : ''}
     <dl class="facts">
@@ -334,7 +266,7 @@ function zukanDetail(id) {
       ${prev ? `<button class="btn small" type="button" data-act="zgo" data-id="${prev.id}" data-dir="prev">‹ ${esc(prev.name)}</button>` : '<span></span>'}
       ${next ? `<button class="btn small" type="button" data-act="zgo" data-id="${next.id}" data-dir="next">${esc(next.name)} ›</button>` : '<span></span>'}
     </nav>
-    <p class="zk-swipe">${i + 1} / ${CARDS.length}　・　${R('{左右|さゆう}にスライドすると、となりの{文化財|ぶんかざい}へ')}</p>
+    <p class="zk-swipe">${i + 1} / ${order.length}　・　${R('{左右|さゆう}にスライドすると、となりの{文化財|ぶんかざい}へ')}</p>
     <p class="muted" style="font-size:13px">${R('「もう{少|すこ}しくわしく」「{見|み}どころ」は、{文化遺産|ぶんかいさん}オンライン（{文化庁|ぶんかちょう}）の{解説|かいせつ}をもとに、みじかくまとめたものです。')}</p>`,
   };
 }
@@ -354,11 +286,10 @@ function tabiBox(items, short) {
   </section>`;
 }
 
-/** kind: 'cur' いまのルート / 's' 保存 / 'x' 共有されたもの */
+/** kind: 'cur' いまのルート / 'x' 共有されたもの */
 VIEWS.route = (kind, arg) => {
-  let ids, savedItem;
-  if (kind === 's') { savedItem = S.saved.find(r => r.id === arg); if (!savedItem) return VIEWS.notfound(); ids = savedItem.cards.filter(id => BYID.has(id)); }
-  else if (kind === 'x') ids = parseIds(decodeURIComponent(arg || ''));
+  let ids;
+  if (kind === 'x') ids = parseIds(decodeURIComponent(arg || ''));
   else ids = S.cur;
   const editable = !kind || kind === 'cur';
   const allGeo = ids.length > 1 && ids.every(id => hasGeo(BYID.get(id)));
@@ -369,7 +300,7 @@ VIEWS.route = (kind, arg) => {
   if (!ids.length) return {
     title: R('ルートの{確認|かくにん}'), back: true,
     html: `<div class="empty"><p style="font-size:44px;margin:0">🃏</p><p>${R('まだカードが{入|はい}っていないよ。')}</p></div>
-      <div class="stack"><a class="btn primary" href="#/scan"><span class="ico">📷</span>${R('カードをカメラで{読|よ}む')}</a><a class="btn" href="#/select"><span class="ico">🃏</span>${R('{一覧|いちらん}から{選|えら}ぶ')}</a></div>`,
+      <div class="stack"><a class="btn primary" href="#/photo"><span class="ico">🗓️</span>${R('{写真|しゃしん}1まいで まとめて{読|よ}む')}</a><a class="btn" href="#/scan"><span class="ico">📷</span>${R('カードをカメラで{読|よ}む')}</a><a class="btn" href="#/zukan"><span class="ico">📖</span>${R('カード{一覧|いちらん}から{足|た}す')}</a></div>`,
   };
 
   const stop = (id, i) => {
@@ -389,11 +320,10 @@ VIEWS.route = (kind, arg) => {
   };
 
   return {
-    title: kind === 's' ? esc(savedItem.name) : kind === 'x' ? R('{届|とど}いたルート') : R('ルートの{確認|かくにん}'),
+    title: kind === 'x' ? R('{届|とど}いたルート') : R('ルートの{確認|かくにん}'),
     back: true,
     html: `
-    ${kind === 'x' ? `<div class="banner">${R('ルートが{届|とど}いたよ！{保存|ほぞん}すると、あとで{開|ひら}けるよ。')}</div>` : ''}
-    ${kind === 's' ? `<p class="muted">${fmtDate(savedItem.date)}に${R('{保存|ほぞん}')}</p>` : ''}
+    ${kind === 'x' ? `<div class="banner">${R('ルートが{届|とど}いたよ！「このルートを{直|なお}す」で、{自分|じぶん}のルートにできるよ。')}</div>` : ''}
     <p><b>${ids.length}か所</b> ・ ${R('カードの{点数|てんすう}')} ${total}てん</p>
     ${tabiBox(ids.map(id => ({ card: BYID.get(id), month: editable ? S.months[id] : undefined })))}
     ${editable && ids.length > 1 ? (allGeo
@@ -413,48 +343,14 @@ VIEWS.route = (kind, arg) => {
       <p class="muted" style="font-size:13px">${R('{今|いま}いる{場所|ばしょ}は、このアプリからは{送|おく}りません（Googleマップが{調|しら}べます）。')}</p>
     </section>
 
-    <div class="row">
-      ${kind !== 's' ? `<button class="btn" data-act="saveRoute" data-ids="${ids.join(',')}"><span class="ico">🔖</span>${R('{保存|ほぞん}')}</button>` : ''}
-      <button class="btn" data-act="share" data-ids="${ids.join(',')}"><span class="ico">📤</span>${R('{共有|きょうゆう}')}</button>
-    </div>
+    <button class="btn" data-act="share" data-ids="${ids.join(',')}" style="width:100%"><span class="ico">📤</span>${R('{共有|きょうゆう}')}</button>
     <div class="stack" style="margin-top:14px">
       ${editable
-        ? `<a class="btn ghost" href="#/select">＋ ${R('カードを{足|た}す')}</a><button class="btn ghost" data-act="clear">${R('ルートをぜんぶ{消|け}す')}</button>`
+        ? `<a class="btn ghost" href="#/zukan">＋ ${R('カード{一覧|いちらん}から{足|た}す')}</a><button class="btn ghost" data-act="clear">${R('ルートをぜんぶ{消|け}す')}</button>`
         : `<button class="btn ghost" data-act="edit" data-ids="${ids.join(',')}">✏️ ${R('このルートを{直|なお}す')}</button>`}
-      ${kind === 's' ? `<button class="btn ghost" data-act="delSaved" data-id="${savedItem.id}">🗑 ${R('{保存|ほぞん}から{消|け}す')}</button>` : ''}
     </div>`,
   };
 };
-
-VIEWS.saved = () => ({
-  title: R('{保存|ほぞん}したルート'), back: true,
-  html: `
-  ${S.saved.length ? `<div class="stack">${S.saved.map(r => {
-    const cs = r.cards.map(id => BYID.get(id)).filter(Boolean);
-    const segs = segments(cs.map(c => c.id), S.pref.fromHere, S.pref.mode);
-    return `<article class="saved">
-      <div class="date">${fmtDate(r.date)} ・ ${cs.length}か所</div>
-      <div class="nm">${esc(r.name)}</div>
-      <div class="strip">${cs.slice(0, 8).map(c => pic(c).replace('<img ', `<img style="--c:${c.color}" `)).join('')}</div>
-      <div class="row">
-        <a class="btn small" href="#/route/s/${r.id}">${R('{開|ひら}く')}</a>
-        ${segs[0] ? `<a class="btn small blue" href="${segs[0].url}" target="_blank" rel="noopener">${R('{案内|あんない}')}</a>` : ''}
-        <button class="btn small" data-act="share" data-ids="${cs.map(c => c.id).join(',')}">${R('{共有|きょうゆう}')}</button>
-        <button class="btn small ghost" data-act="delSaved" data-id="${r.id}" aria-label="消す">🗑</button>
-      </div>
-    </article>`;
-  }).join('')}</div>`
-    : `<div class="empty"><p style="font-size:44px;margin:0">🔖</p><p>${R('まだ{保存|ほぞん}したルートはないよ。')}</p></div>`}
-  <section class="panel" style="margin-top:24px">
-    <h3>${R('ファイルに{書|か}き{出|だ}す・{読|よ}みこむ')}</h3>
-    <p class="muted">${R('{機種変更|きしゅへんこう}のときや、{家族|かぞく}の{スマホ|すまほ}に{移|うつ}すときに{使|つか}えるよ。')}</p>
-    <div class="row">
-      <button class="btn small" data-act="export" ${S.saved.length ? '' : 'disabled'}>${R('{書|か}き{出|だ}す')}</button>
-      <label class="btn small" style="cursor:pointer">${R('{読|よ}みこむ')}<input type="file" accept="application/json,.json" id="importFile" hidden></label>
-    </div>
-  </section>`,
-  after() { $('#importFile').addEventListener('change', importFile); },
-});
 
 /** カメラで調べる：プレイ中に「このカードなんだろう？」と思ったとき用。ルートには入れず、図鑑のページを開く */
 VIEWS.look = () => ({
@@ -482,7 +378,7 @@ VIEWS.scan = () => ({
   <p class="scan-status" id="scanStatus">${R('カードを{枠|わく}にぴったり{合|あ}わせてね')}</p>
   <div id="cand" class="cand" hidden></div>
   <button class="btn small" data-act="checkNow" id="checkNow" style="width:100%" hidden>🔍 ${R('いま{調|しら}べる')}</button>
-  <p class="muted" style="font-size:14px">${R('{明|あか}るい{所|ところ}で、カードを{机|つくえ}に{置|お}いて{真上|まうえ}から{映|うつ}すと{読|よ}みやすいよ。{読|よ}めないときは「{一覧|いちらん}から{選|えら}ぶ」も{使|つか}えるよ。')}</p>
+  <p class="muted" style="font-size:14px">${R('{明|あか}るい{所|ところ}で、カードを{机|つくえ}に{置|お}いて{真上|まうえ}から{映|うつ}すと{読|よ}みやすいよ。{読|よ}めないときは「カード{一覧|いちらん}」の「＋」でも{入|い}れられるよ。')}</p>
   <a class="btn small" href="#/photo" style="width:100%">🗓️ ${R('{並|なら}べた{写真|しゃしん}1まいで まとめて{読|よ}む')}</a>
   <div class="scanned" id="scanned"></div>
   <div class="dock"><div class="dock-in">
@@ -509,7 +405,12 @@ VIEWS.photo = () => ({
     <label class="btn primary" style="cursor:pointer"><span class="ico">📷</span>${R('{写真|しゃしん}を{撮|と}る')}<input type="file" accept="image/*" capture="environment" class="photo-in" hidden></label>
     <label class="btn" style="cursor:pointer"><span class="ico">🖼️</span>${R('アルバム')}<input type="file" accept="image/*" class="photo-in" hidden></label>
   </div>
-  <div id="photoOut"></div>`,
+  <div id="photoOut"></div>
+  <section class="panel photo-more">
+    <h3>${R('カード{一覧|いちらん}から{足|た}す')}</h3>
+    <p class="muted">${R('{写真|しゃしん}で{読|よ}めなかったカードや、{行|い}きたい{建物|たてもの}は、カード{一覧|いちらん}の「＋」でルートに{入|い}れられるよ。')}</p>
+    <a class="btn" href="#/zukan" style="width:100%"><span class="ico">📖</span>${R('カード{一覧|いちらん}を{開|ひら}く')}</a>
+  </section>`,
   after() {
     document.querySelectorAll('.photo-in').forEach(i => i.addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) readPhoto(f); }));
     if (photoState.res) renderPhotoResult();
@@ -642,10 +543,10 @@ const HELP_TOC = [
   ['h-flow', '{全体|ぜんたい}の{流|なが}れ'],
   ['h-photo', '{写真|しゃしん}1まいで まとめて{読|よ}む'],
   ['h-scan', 'カードをカメラで{読|よ}む'],
-  ['h-select', '{一覧|いちらん}から{選|えら}ぶ'],
+  ['h-select', 'カード{一覧|いちらん}から{足|た}す'],
   ['h-route', 'ルートの{確認|かくにん}と{案内|あんない}'],
   ['h-card', 'カードのくわしい{情報|じょうほう}'],
-  ['h-saved', '{保存|ほぞん}・{共有|きょうゆう}'],
+  ['h-saved', '{共有|きょうゆう}'],
   ['h-home', 'スマホのホーム{画面|がめん}に{置|お}く'],
   ['h-trouble', 'こまったときは'],
 ];
@@ -656,14 +557,14 @@ VIEWS.help = () => {
   return {
     title: R('アプリの{使|つか}い{方|かた}'), back: true,
     html: `<div class="rules help">
-  <div class="box">${R('このアプリは、ゲームの{最後|さいご}に{持|も}っていたカードから、{本当|ほんとう}にめぐる{旅|たび}のルートを{作|つく}るよ。{画面|がめん}の{下|した}のボタン（ホーム・しゃしん・ずかん・ルート・ほぞん）で、どの{画面|がめん}からでも{移動|いどう}できるよ。{遊|あそ}び{方|かた}とこのページは、ホームから{開|ひら}けるよ。')}</div>
+  <div class="box">${R('このアプリは、ゲームの{最後|さいご}に{持|も}っていたカードから、{本当|ほんとう}にめぐる{旅|たび}のルートを{作|つく}るよ。{画面|がめん}の{下|した}のボタン（ホーム・しゃしん・ずかん・ルート）で、どの{画面|がめん}からでも{移動|いどう}できるよ。{遊|あそ}び{方|かた}とこのページは、ホームから{開|ひら}けるよ。')}</div>
   <nav class="help-toc" aria-label="もくじ"><b>${R('もくじ')}</b><ol>${HELP_TOC.map(([id, t]) => `<li><button type="button" data-act="jump" data-to="${id}">${R(t)}</button></li>`).join('')}</ol></nav>
 
   ${sec('h-flow', '🧭', `<ol class="help-steps">
     ${L('ゲームが{終|お}わったら、{自分|じぶん}が{持|も}っているカードを{集|あつ}める。')}
-    ${L('カードをアプリに{入|い}れる。{入|い}れ{方|かた}は3つ：「{写真|しゃしん}1まいで まとめて{読|よ}む」「カードをカメラで{読|よ}む」「{一覧|いちらん}から{選|えら}ぶ」。')}
+    ${L('カードをアプリに{入|い}れる。{入|い}れ{方|かた}は3つ：「{写真|しゃしん}1まいで まとめて{読|よ}む」「カードをカメラで{読|よ}む」「カード{一覧|いちらん}の＋」。')}
     ${L('「ルートの{確認|かくにん}」で、{旅|たび}のタイトルと{文|ぶん}、めぐる{順番|じゅんばん}を{見|み}る。')}
-    ${L('「Googleマップで{案内|あんない}」で{出|で}かける。{今日|きょう}{行|い}かないときは「{保存|ほぞん}」しておく。')}
+    ${L('「Googleマップで{案内|あんない}」で{出|で}かける。{今日|きょう}{行|い}かないときは「{共有|きょうゆう}」で{自分|じぶん}や{家族|かぞく}にリンクを{送|おく}っておく。')}
   </ol>
   <p class="muted">${R('1{日|にち}でぜんぶ{回|まわ}らなくてだいじょうぶ。{季節|きせつ}ごとに{少|すこ}しずつ{行|い}こう。')}</p>`)}
 
@@ -684,12 +585,12 @@ VIEWS.help = () => {
     ${L('{終|お}わったら「ルートを{見|み}る」。')}
   </ol>`)}
 
-  ${sec('h-select', '🃏', `<ul>
-    ${L('47まいのカードが{並|なら}んでいるので、{持|も}っているカードの{右|みぎ}の□をおしてチェックする。')}
-    ${L('{上|うえ}の{検索|けんさく}らんに{名前|なまえ}や{市|し}・{町|まち}を{入|い}れたり、{点数|てんすう}・{区分|くぶん}・{地区|ちく}のボタンでしぼりこんだりできる。')}
-    ${L('{検索|けんさく}らんの{下|した}の「{名前|なまえ}」「{地域|ちいき}」で、どちらでさがすかを{選|えら}べる。はじめは{両方|りょうほう}。おすとその{方|ほう}がはずれ、もう{一度|いちど}おすともどる。')}
-    ${L('カードの{絵|え}や{名前|なまえ}をおすと、くわしい{情報|じょうほう}が{見|み}られる。')}
-    ${L('{選|えら}び{終|お}わったら、{下|した}の「ルートを{見|み}る」をおす。')}
+  ${sec('h-select', '📖', `<ul>
+    ${L('{下|した}の「ずかん」（カード{一覧|いちらん}）に、47まいのカードが{並|なら}んでいる。')}
+    ${L('カードの{右下|みぎした}の「＋」をおすとルートに{入|はい}り、「✓」になる。もう{一度|いちど}おすとはずれる。')}
+    ${L('{写真|しゃしん}で{読|よ}めなかったカードを{足|た}すときや、{行|い}きたい{建物|たてもの}を{自分|じぶん}で{選|えら}ぶときに{使|つか}う。')}
+    ${L('{上|うえ}の{検索|けんさく}らんに{名前|なまえ}や{市|し}・{町|まち}を{入|い}れたり、{区分|くぶん}のボタンでしぼりこんだりできる。「{名前|なまえ}」「{地域|ちいき}」で、どちらでさがすかを{選|えら}べる。')}
+    ${L('カードをおすと、くわしい{画面|がめん}が{開|ひら}く。そこの「ルートに{入|い}れる」でも{入|い}れられる。')}
   </ul>`)}
 
   ${sec('h-route', '🗺️', `<ul>
@@ -698,21 +599,21 @@ VIEWS.help = () => {
     ${L('「{行|い}き{方|かた}」で、その{場所|ばしょ}までの{道|みち}をGoogleマップで{見|み}られる。')}
     ${L('のりもの（🚃{電車|でんしゃ}・バス／🚗{車|くるま}／🚶{歩|ある}き）を{選|えら}んで、「Googleマップで{案内|あんない}」の「{案内|あんない}をはじめる」をおすと、ぜんぶの{場所|ばしょ}をつないだ{案内|あんない}が{開|ひら}く。「{今|いま}いる{場所|ばしょ}から{出発|しゅっぱつ}」にすると、{今|いま}いる{所|ところ}からの{案内|あんない}になる。')}
     ${L('{一度|いちど}に{寄|よ}れるのは9か{所|しょ}まで。それより{多|おお}いときは、{区間|くかん}に{分|わ}けて{出|で}るよ。')}
-    ${L('「カードを{足|た}す」で{追加|ついか}、「ルートをぜんぶ{消|け}す」で{最初|さいしょ}からやり{直|なお}せる。')}
+    ${L('「カード{一覧|いちらん}から{足|た}す」で{追加|ついか}、「ルートをぜんぶ{消|け}す」で{最初|さいしょ}からやり{直|なお}せる。')}
   </ul>`)}
 
   ${sec('h-card', '🏯', `<ul>
-    ${L('カードをおすと、{大|おお}きなイラスト、{名前|なまえ}、{点数|てんすう}、ひとこと、{説明|せつめい}、{場所|ばしょ}・{使|つか}いみち・つくりが{見|み}られる。')}
+    ${L('カードをおすと、{上|うえ}に{大|おお}きなイラスト（{下|した}へスクロールしても{見|み}えたまま）、{名前|なまえ}、{点数|てんすう}、ひとこと、{説明|せつめい}、{場所|ばしょ}・{使|つか}いみち・つくりが{見|み}られる。')}
     ${L('「{地図|ちず}で{見|み}る」でGoogleマップ、「{文化遺産|ぶんかいさん}オンラインで{見|み}る」で、もっとくわしい{紹介|しょうかい}ページが{開|ひら}く。')}
     ${L('「ルートに{入|い}れる」「ルートからはずす」も、ここからできる。')}
     ${L('プレイ{中|ちゅう}に「このカードなに？」と{思|おも}ったら、「ずかん」の「カードをカメラで{調|しら}べる」。カードを{映|うつ}すと、そのカードの{図鑑|ずかん}のページが{開|ひら}く（ルートには{入|はい}らない）。')}
-    ${L('{下|した}の「ずかん」では、ルートに{入|い}れずに、ぜんぶのカードを{見|み}るだけで{楽|たの}しめる。カードより{少|すこ}しくわしい{話|はなし}・{見|み}どころ・{建|た}てた{年|とし}・{住所|じゅうしょ}と、{文化遺産|ぶんかいさん}オンラインのリンクがのっている。')}
+    ${L('{下|した}の「ずかん」では、ぜんぶのカードを{見|み}て{楽|たの}しめる。カードより{少|すこ}しくわしい{話|はなし}・{見|み}どころ・{建|た}てた{年|とし}・{住所|じゅうしょ}と、{文化遺産|ぶんかいさん}オンラインのリンクがのっている。')}
   </ul>`)}
 
-  ${sec('h-saved', '🔖', `<ul>
-    ${L('ルートの{確認|かくにん}の「{保存|ほぞん}」で、ルートをとっておける。{下|した}の「ほぞん」から、{開|ひら}く・{案内|あんない}・{共有|きょうゆう}・{消|け}すができる。')}
-    ${L('「{共有|きょうゆう}」で、ルートのリンクを{家族|かぞく}や{友|とも}だちに{送|おく}れる。もらった{人|ひと}は、リンクを{開|ひら}くと{同|おな}じルートが{見|み}られて、{保存|ほぞん}もできる。')}
-    ${L('{保存|ほぞん}したルートは、このスマホの{中|なか}だけにあるよ。{機種変更|きしゅへんこう}のときは「ファイルに{書|か}き{出|だ}す」で{保存|ほぞん}して、{新|あたら}しいスマホで「{読|よ}みこむ」。')}
+  ${sec('h-saved', '📤', `<ul>
+    ${L('ルートの{確認|かくにん}の「{共有|きょうゆう}」で、ルートのリンクをLINEやメモ、メールに{送|おく}れる。')}
+    ${L('そのリンクを{開|ひら}くと、{同|おな}じルートが{見|み}られる。「このルートを{直|なお}す」で{自分|じぶん}のルートにもできる。')}
+    ${L('アプリの{中|なか}に{保存|ほぞん}する{機能|きのう}はないよ。あとで{使|つか}いたいルートは、{自分|じぶん}あてに{共有|きょうゆう}しておこう。Googleマップで{開|ひら}いたルートは、Googleマップの{中|なか}で{残|のこ}すこともできる。')}
   </ul>`)}
 
   ${sec('h-home', '📱', `<p>${R('ホーム{画面|がめん}に{置|お}くと、アプリのようにすぐ{開|ひら}けるよ（インストールはいらない）。')}</p>
@@ -722,7 +623,7 @@ VIEWS.help = () => {
   </ul>`)}
 
   ${sec('h-trouble', '🛟', `<ul>
-    ${L('{写真|しゃしん}やカメラでうまく{読|よ}めない：{明|あか}るい{所|ところ}で、ぼけないように{撮|と}り{直|なお}す。それでもだめなら「{一覧|いちらん}から{選|えら}ぶ」で{入|い}れられるよ。')}
+    ${L('{写真|しゃしん}やカメラでうまく{読|よ}めない：{明|あか}るい{所|ところ}で、ぼけないように{撮|と}り{直|なお}す。それでもだめなら「カード{一覧|いちらん}」の「＋」で{入|い}れられるよ。')}
     ${L('カメラが{使|つか}えない：スマホの{設定|せってい}で、ブラウザのカメラを「{許可|きょか}」にする。')}
     ${L('{新|あたら}しくなったはずなのに{前|まえ}のまま：アプリ（ブラウザのタブ）を1{度|ど}{閉|と}じて、{開|ひら}き{直|なお}す。')}
     ${L('{今|いま}いる{場所|ばしょ}は、このアプリからはどこにも{送|おく}らないよ（{案内|あんない}のときにGoogleマップが{使|つか}うだけ）。')}
@@ -741,9 +642,10 @@ function router() {
   const page = parts[0] || 'home';
   let v;
   if (page === 'route') v = VIEWS.route(parts[1] || 'cur', parts[2]);
-  else if (page === 'card') v = VIEWS.card(parts[1]);
+  else if (page === 'card') v = VIEWS.zukan(parts[1]);   // 前のリンク用
   else if (page === 'zukan') v = VIEWS.zukan(parts[1]);
   else v = (VIEWS[page] || VIEWS.notfound)();
+  document.body.dataset.page = page;
   $('#title').innerHTML = v.title;
   $('#back').hidden = !v.back;
   $('#main').innerHTML = v.html;
@@ -771,26 +673,32 @@ function rerender() { const y = window.scrollY; router(); window.scrollTo(0, y);
 const ACT = {
   back() { if (navStack.length > 1) history.back(); else location.hash = '#/'; },
   jump(el) { const t = document.getElementById(el.dataset.to); if (t) { t.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); t.querySelector('h2').focus({ preventScroll: true }); } },
-  detail(el) { location.hash = `#/card/${el.dataset.id}`; },
+  detail(el) { location.hash = `#/zukan/${el.dataset.id}`; },
   zgo(el) { zukanGo(Number(el.dataset.id), el.dataset.dir); },
   by(el) {
     const v = el.dataset.v, other = v === 'name' ? 'area' : 'name';
     S.by[v] = !S.by[v];
     if (!S.by.name && !S.by.area) S.by[other] = true;   // 両方はずれたら、おしていない方を選ぶ
     document.querySelectorAll('[data-act=by]').forEach(b => b.setAttribute('aria-pressed', S.by[b.dataset.v]));
-    const box = $('#q') || $('#zq'); if (box) box.placeholder = searchPlaceholder(box.dataset.ex);
-    if ($('#list')) renderList(); else if ($('#zlist')) renderZukan();
+    const box = $('#zq'); if (box) box.placeholder = searchPlaceholder(box.dataset.ex);
+    if ($('#zlist')) renderZukan();
   },
+  zsort(el) { S.pref.zsort = el.dataset.v; savePref(); document.querySelectorAll('[data-act=zsort]').forEach(b => b.setAttribute('aria-pressed', b === el)); renderZukan(); },
   zcat(el) { S.zcat = el.dataset.v; document.querySelectorAll('[data-act=zcat]').forEach(b => b.setAttribute('aria-pressed', b === el)); renderZukan(); },
-  cat(el) { S.cat = el.dataset.v; document.querySelectorAll('[data-act=cat]').forEach(b => b.setAttribute('aria-pressed', b === el)); renderList(); },
-  pts(el) { S.pts = Number(el.dataset.v); document.querySelectorAll('[data-act=pts]').forEach(b => b.setAttribute('aria-pressed', b === el)); renderList(); },
-  region(el) { S.region = el.dataset.v; document.querySelectorAll('[data-act=region]').forEach(b => b.setAttribute('aria-pressed', b === el)); renderList(); },
   toggle(el) {
     const id = Number(el.dataset.id), i = S.cur.indexOf(id);
     if (i >= 0) S.cur.splice(i, 1); else S.cur.push(id);
     saveCur();
     const li = el.closest('.item'); li.outerHTML = itemHtml(BYID.get(id));
     updateDock();
+  },
+  /** 図鑑の一覧の「＋」：ルートに入れる・はずす（画面は作り直さない） */
+  ztoggle(el) {
+    const id = Number(el.dataset.id), i = S.cur.indexOf(id), c = BYID.get(id);
+    if (i >= 0) { S.cur.splice(i, 1); saveCur(); toast(`${esc(c.name)}をはずしたよ`); } else addCard(id);
+    const on = S.cur.includes(id);
+    el.setAttribute('aria-pressed', on); el.setAttribute('aria-label', `${c.name}を${on ? 'ルートからはずす' : 'ルートに入れる'}`);
+    el.innerHTML = on ? '✓' : '＋'; el.closest('li').classList.toggle('on', on);
   },
   toggleDetail(el) {
     const id = Number(el.dataset.id), i = S.cur.indexOf(id);
@@ -808,41 +716,12 @@ const ACT = {
     if (!navigator.geolocation) return done(null);
     navigator.geolocation.getCurrentPosition(p => done({ lat: p.coords.latitude, lng: p.coords.longitude }), () => done(null), { timeout: 8000, maximumAge: 300000 });
   },
-  saveRoute(el) { const r = saveRoute(parseIds(el.dataset.ids)); location.hash = `#/route/s/${r.id}`; },
   share(el) { shareRoute(parseIds(el.dataset.ids)); },
   edit(el) {
     if (S.cur.length && !confirm('いまのルートを、このルートで置きかえますか？')) return;
     S.cur = parseIds(el.dataset.ids); saveCur(); location.hash = '#/route';
   },
-  delSaved(el) {
-    if (!confirm('この保存したルートを消しますか？')) return;
-    S.saved = S.saved.filter(r => r.id !== el.dataset.id); saveSaved();
-    if (location.hash.startsWith('#/route/s/')) location.hash = '#/saved'; else rerender();
-  },
-  export() {
-    const blob = new Blob([JSON.stringify({ app: 'tatemonogatari', version: 1, exported: new Date().toISOString(), routes: S.saved }, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-    a.download = `tatemonogatari-routes-${new Date().toISOString().slice(0, 10)}.json`;
-    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  },
 };
-function importFile(e) {
-  const f = e.target.files[0]; if (!f) return;
-  f.text().then(t => {
-    const d = JSON.parse(t), list = Array.isArray(d) ? d : d.routes;
-    if (!Array.isArray(list)) throw new Error('bad');
-    let n = 0;
-    for (const r of list) {
-      const cards = parseIds((r.cards || []).join(','));
-      if (!cards.length || S.saved.some(x => x.id === r.id)) continue;
-      S.saved.push({ id: String(r.id || Date.now().toString(36) + n), name: String(r.name || 'ルート'), date: Number(r.date) || Date.now(), cards });
-      n++;
-    }
-    S.saved.sort((a, b) => b.date - a.date); saveSaved();
-    toast(`${n}このルートを読みこんだよ`); rerender();
-  }).catch(() => toast('読みこめないファイルでした'));
-}
-
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
   if (!el || el.tagName === 'INPUT') return;
@@ -881,8 +760,8 @@ function zukanGo(id, dir) {
     const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0;
     x0 = null;
     if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5 || Date.now() - t0 > 900) return;   // たてのスクロールや、ゆっくりした動きは無視
-    const i = CARDS.findIndex(c => c.id === Number(location.hash.split('/')[2]));
-    const to = CARDS[i + (dx < 0 ? 1 : -1)];   // 左へ払う＝つぎ、右へ払う＝まえ
+    const order = zukanOrder(), i = order.findIndex(c => c.id === Number(location.hash.split('/')[2]));
+    const to = order[i + (dx < 0 ? 1 : -1)];   // 左へ払う＝つぎ、右へ払う＝まえ
     if (to) zukanGo(to.id, dx < 0 ? 'next' : 'prev');
   }, { passive: true });
 })();
@@ -908,7 +787,7 @@ const capCtx = capCanvas.getContext('2d', { willReadFrequently: true });
 async function startScan() {
   const msg = $('#camMsg'), video = $('#video');
   paused = false; lastTop = null; streak = 0;
-  if (!navigator.mediaDevices?.getUserMedia) { msg.innerHTML = R('このブラウザではカメラが{使|つか}えないよ。「{一覧|いちらん}から{選|えら}ぶ」を{使|つか}ってね。'); return; }
+  if (!navigator.mediaDevices?.getUserMedia) { msg.innerHTML = R('このブラウザではカメラが{使|つか}えないよ。「カード{一覧|いちらん}」の「＋」を{使|つか}ってね。'); return; }
   const ready = ensureMatcher();
   try {
     if ('BarcodeDetector' in window && (await BarcodeDetector.getSupportedFormats()).includes('qr_code')) qrDetector = new BarcodeDetector({ formats: ['qr_code'] });
@@ -916,7 +795,7 @@ async function startScan() {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: false });
   } catch {
-    msg.innerHTML = R('カメラを{使|つか}えなかったよ。{設定|せってい}でカメラを{許可|きょか}するか、「{一覧|いちらん}から{選|えら}ぶ」を{使|つか}ってね。'); return;
+    msg.innerHTML = R('カメラを{使|つか}えなかったよ。{設定|せってい}でカメラを{許可|きょか}するか、「カード{一覧|いちらん}」の「＋」を{使|つか}ってね。'); return;
   }
   if (!$('#video')) { stopScan(); return; } // すでに別の画面
   video.srcObject = stream; await video.play().catch(() => {});

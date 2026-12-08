@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>たてものがたり</title>
 <meta name="description" content="ボードゲーム「たてものがたり」で集めた文化財カードを、実際にめぐるルートにするアプリ">
-<meta name="theme-color" content="#f6ecd6">
+<meta name="theme-color" content="#e3b064">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -23,11 +23,10 @@
 </header>
 <main id="main" tabindex="-1"></main>
 <nav class="tabs" id="tabs" aria-label="画面のきりかえ">
-  <a class="tab" href="#/" data-page="home"><span class="tab-ico" aria-hidden="true">🏠</span>ホーム</a>
-  <a class="tab" href="#/photo" data-page="photo"><span class="tab-ico" aria-hidden="true">🗓️</span>しゃしん</a>
-  <a class="tab" href="#/zukan" data-page="zukan"><span class="tab-ico" aria-hidden="true">📖</span>ずかん</a>
-  <a class="tab" href="#/route" data-page="route"><span class="tab-ico" aria-hidden="true">🗺️<b class="tab-badge" id="tabCount" hidden></b></span>ルート</a>
-  <a class="tab" href="#/saved" data-page="saved"><span class="tab-ico" aria-hidden="true">🔖</span>ほぞん</a>
+  <a class="tab" href="#/" data-page="home"><span class="tab-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/></svg></span>ホーム</a>
+  <a class="tab" href="#/photo" data-page="photo"><span class="tab-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6.5" width="18" height="13.5" rx="2.5"/><path d="M8.5 6.5 10 4h4l1.5 2.5"/><circle cx="12" cy="13.2" r="3.6"/></svg></span>しゃしん</a>
+  <a class="tab" href="#/zukan" data-page="zukan"><span class="tab-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.5C10 5 7 4.5 3.5 5v13.5C7 18 10 18.5 12 20c2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5Z"/><path d="M12 6.5V20"/></svg></span>ずかん</a>
+  <a class="tab" href="#/route" data-page="route"><span class="tab-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s6.5-5.6 6.5-11a6.5 6.5 0 0 0-13 0c0 5.4 6.5 11 6.5 11Z"/><circle cx="12" cy="10" r="2.4"/></svg><b class="tab-badge" id="tabCount" hidden></b></span>ルート</a>
 </nav>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="matcher.js"></script>
