@@ -172,7 +172,7 @@ const PhotoReader = (() => {
 
 
   /* ---------- 新しいスタンプ「11E」：丸い色の板。上に数字、下に波の模様。直径は 1が20mm〜12が31mm ---------- */
-  const DISC = { mm0: 20, step: 0.05, card: 62 };                              // 1つ大きい数字ごとに5%大きい。カードは62mm
+  const DISC = { mm0: 20, step: 0.05, card: 65 };                              // 1つ大きい数字ごとに5%大きい。カードは65mm（色わく版）
   const discRatio = n => DISC.mm0 * (1 + DISC.step * (n - 1)) / 2 / DISC.card;  // 板の半径 ÷ カードの1辺
   const RMIN = discRatio(1) * 0.94, RMAX = discRatio(12) * 1.06;   // 探す大きさの範囲（カードの大きさの見積もりのずれを少し見こむ）
 
@@ -421,7 +421,7 @@ const PhotoReader = (() => {
     await tick(); onStep('カードを探しているよ');
     const table = tableColor(px, w, h);
     const cards = findCards(px, w, h, table);
-    // カードはどれも同じ大きさ（62mm）。板の大きさは、写真の中のふつうのカードの大きさとくらべる（コマがくっついて大きく見えるカードもあるので）
+    // カードはどれも同じ大きさ（65mm）。板の大きさは、写真の中のふつうのカードの大きさとくらべる（コマがくっついて大きく見えるカードもあるので）
     const sides = cards.map(c => c.side).sort((a, b) => a - b), med = sides[sides.length >> 1];
     await tick(); onStep('スタンプと数字とカードを読んでいるよ');
     const items = [];

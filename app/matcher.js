@@ -5,18 +5,24 @@
 
 const CardMatcher = (() => {
   // カード上の位置（0〜1）。印刷データの実測から
-  // ver18：写真がカード全体に広がり、帯はない。点数の色は左上のマーク（バッジ）でとる
-  const BADGE = { x0: 0.05, x1: 0.17, y0: 0.035, y1: 0.155 };
-  const PHOTO = { x0: 0.03, x1: 0.97, y0: 0.03, y1: 0.97 };
+  // ver18 色わく版（65mm）：まわりに点数の色のわく（〜3.3%）、その内側に白い線（〜4.1%）、中に絵。
+  // 点数の色は左上のマーク（バッジ・6.3〜21.8%）でとる。絵は白い線の内側だけを使う
+  const BADGE = { x0: 0.075, x1: 0.205, y0: 0.075, y1: 0.205 };
+  const PHOTO = { x0: 0.05, x1: 0.95, y0: 0.05, y1: 0.95 };
   const GX = 6, GY = 9;     // 色のマス
   const LX = 10, LY = 15;   // 明るさのマス
   const SRC = 144;          // 読み取りに使う画像の大きさ（px）
   const W = { color: 1.0, lum: 1.0, band: 2.2 };
 
+  /** カード座標(u,v)を、画像の中で k×90°（時計回り）回っているカードの座標にする。rot が true なら 180°（前の書き方） */
+  function turn(u, v, rot) {
+    const k = rot === true ? 2 : (rot | 0) & 3;
+    return k === 0 ? [u, v] : k === 1 ? [1 - v, u] : k === 2 ? [1 - u, 1 - v] : [v, 1 - u];
+  }
   /** 画像（RGBA配列）から、カード座標(u,v)の色をとる（双一次補間） */
   function sampler(px, w, h, x0, y0, size, rot) {
     return (u, v, out) => {
-      if (rot) { u = 1 - u; v = 1 - v; }
+      if (rot) [u, v] = turn(u, v, rot);
       let x = x0 + u * size - 0.5, y = y0 + v * size - 0.5;
       x = Math.max(0, Math.min(w - 1.001, x)); y = Math.max(0, Math.min(h - 1.001, y));
       const xi = x | 0, yi = y | 0, fx = x - xi, fy = y - yi;
@@ -128,7 +134,7 @@ const CardMatcher = (() => {
     const scales = opt.scales || [0.9, 1, 1.1];
     const shifts = opt.shifts || [-0.05, 0, 0.05];
     const best = new Map();
-    for (const s of scales) for (const dy of shifts) for (const dx of shifts) for (const rot of [false, true]) {
+    for (const s of scales) for (const dy of shifts) for (const dx of shifts) for (const rot of [0, 1, 2, 3]) {   // カードを横向きに映しても読めるように、4つの向き
       const sz = size * s, x0 = cx - sz / 2 + dx * size, y0 = cy - sz / 2 + dy * size;
       const f = features(px, w, h, x0, y0, sz, rot);
       for (const t of templates) {
@@ -222,5 +228,5 @@ const CardMatcher = (() => {
     return { ok: a.d < CardMatcher.MAX_DIST && margin > CardMatcher.MIN_MARGIN, sure: a.d < CardMatcher.MAX_DIST * 0.7 && margin > CardMatcher.MIN_MARGIN * 3, d: a.d, margin };
   }
 
-  return { load, rank, judge, features, rawFeatures, compareRaw, SRC, MAX_DIST: 1.5, MIN_MARGIN: 0.25, PW: { color: 1.0, lum: 1.0, band: 1.2 }, get templates() { return templates; } };
+  return { turn, load, rank, judge, features, rawFeatures, compareRaw, SRC, MAX_DIST: 1.5, MIN_MARGIN: 0.25, PW: { color: 1.0, lum: 1.0, band: 1.2 }, get templates() { return templates; } };
 })();

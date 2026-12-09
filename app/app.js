@@ -829,13 +829,29 @@ const hiCanvas = document.createElement('canvas');
 hiCanvas.width = hiCanvas.height = HI;
 const hiCtx = hiCanvas.getContext('2d', { willReadFrequently: true });
 let lastCap = null;
-function readDotsNow(top) {
+const FIT_OK_D = 1.6, FIT_OK_M = 0.15, FIT_SURE_D = 1.2, FIT_SURE_M = 0.2;   // わくで合わせ直したときの判定（dev/look-test.html と同じ）
+/** 同じ範囲を大きく（HI px）切り出して、色わく版の白い線とわくでカードの位置・傾きを合わせ直し、
+ * その位置で四すみの点を読み、絵ももう一度見比べる。top: rank() の1位（だいたいの位置） */
+function readNow(top) {
   const v = $('#video'); if (!v || !lastCap || !top || top.x0 == null) return null;
   const { sx, sy, cap } = lastCap;
   hiCtx.drawImage(v, sx, sy, cap, cap, 0, 0, HI, HI);
-  const raw = Dots.getter(hiCtx.getImageData(0, 0, HI, HI).data, HI);
-  const get = (u, vv, out) => { if (top.rot) { u = 1 - u; vv = 1 - vv; } raw(top.x0 + u * top.size, top.y0 + vv * top.size, out); };
-  return Dots.readAnyOrientation(k => Dots.rotate(get, k), top.size * cap);
+  const hi = hiCtx.getImageData(0, 0, HI, HI).data, raw = Dots.getter(hi, HI);
+  const fit = Dots.fitFrame(raw, top);
+  if (fit) {
+    const keep = Dots.search; Dots.setSearch(0.012);           // 位置が合っているので、点はせまく探す
+    const get = (u, vv, out) => { const [x, y] = fit.map(u, vv); raw(x, y, out); };
+    const dots = Dots.readAnyOrientation(k => Dots.rotate(get, k), fit.size * cap);
+    Dots.setSearch(keep);
+    const best = new Map();                                     // 絵を4つの向きで見比べ、カードごとにいちばん近い向き
+    for (let r = 0; r < 4; r++) {
+      const q = CardMatcher.rawFeatures(hi, HI, HI, (u, vv) => { [u, vv] = CardMatcher.turn(u, vv, r); const [x, y] = fit.map(u, vv); return [x * HI, y * HI]; });
+      for (const e of CardMatcher.compareRaw(q)) { const c = best.get(e.id); if (!c || e.d < c.d) best.set(e.id, e); }
+    }
+    return { dots, fit, fl: [...best.values()].sort((a, b) => a.d - b.d) };
+  }
+  const get = (u, vv, out) => { [u, vv] = CardMatcher.turn(u, vv, top.rot); raw(top.x0 + u * top.size, top.y0 + vv * top.size, out); };
+  return { dots: Dots.readAnyOrientation(k => Dots.rotate(get, k), top.size * cap), fit: null };
 }
 async function tick(force) {
   const v = $('#video'); if (!v) return;
@@ -847,18 +863,39 @@ async function tick(force) {
   }
   const px = capture(); if (!px) return;
   let list = CardMatcher.rank(px, CAP, CAP, CARD_IN_CAP);
-  if (list[1] && list[1].d - list[0].d < 1.0) list = Dots.rerank(list, readDotsNow(list[0]));   // 模様が接戦のときだけ点で確かめる
-  const j = CardMatcher.judge(list), top = list[0];
+  const rd = readNow(list[0]);
+  let ok, sure, far;
+  if (rd && rd.fit) {
+    // わくが見つかった：合わせ直した位置の見比べを使う。
+    // 「はっきり読めた」（調べるときはすぐ図鑑を開く）のは、絵の差がはっきりしていて、四すみの点の数も合ったときだけ
+    list = Dots.rerank(rd.fl, rd.dots);
+    const top = list[0], m0 = rd.fl[1].d - rd.fl[0].d;
+    ok = top.d < FIT_OK_D && list[1].d - top.d > FIT_OK_M;
+    sure = dotsAgree(top, rd.dots) && rd.fl[0].id === top.id && top.d < FIT_SURE_D && m0 > FIT_SURE_M;
+    far = top.d > FIT_OK_D * 1.5;
+  } else {
+    // わくが見つからない：候補を出すだけで、すぐには開かない（まちがいを防ぐ）
+    list = Dots.rerank(list, rd && rd.dots);
+    const j = CardMatcher.judge(list);
+    ok = j.ok; sure = false; far = list[0].d > CardMatcher.MAX_DIST * 1.6;
+  }
+  const top = list[0];
   const st = $('#scanStatus');
   if (force) {
-    if (top.d > CardMatcher.MAX_DIST * 1.6) { toast('カードが見つからないよ。枠に合わせてね'); return; }
+    if (far) { toast('カードが見つからないよ。枠に合わせてね'); return; }
     propose(list, false); return;
   }
-  if (!j.ok) { streak = 0; lastTop = null; if (st) st.innerHTML = R('カードを{枠|わく}にぴったり{合|あ}わせてね'); return; }
+  if (!ok) { streak = 0; lastTop = null; if (st) st.innerHTML = R('カードを{枠|わく}にぴったり{合|あ}わせてね'); return; }
   if ((cooldown.get(top.id) || 0) > Date.now()) return;
   streak = top.id === lastTop ? streak + 1 : 1; lastTop = top.id;
   if (st) st.innerHTML = R('{読|よ}みとり{中|ちゅう}…そのまま{動|うご}かさないでね');
-  if (streak >= (j.sure ? 2 : 3)) propose(list, j.sure);
+  if (streak >= 3) propose(list, sure);
+}
+/** 読んだ四すみの点の数が、そのカードの点の数と同じか（自信があるときだけ true） */
+function dotsAgree(c, st) {
+  if (!c || !st || !st.code || !(st.conf > 0.55) || !(st.quality >= 35)) return false;
+  const code = Dots.codeOf(c.id);
+  return !!code && code.every((n, i) => n === st.code[i]);
 }
 /** 「これかな？」を出す。1位を大きく、ほかの候補を小さく */
 function propose(list, sure) {

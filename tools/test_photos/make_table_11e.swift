@@ -65,9 +65,9 @@ for (i, id) in chosen.enumerated() {
   ctx.restoreGState()
   ctx.restoreGState()
 
-  // 月のスタンプ（新しい 11E：丸い板。直径は 1が20mm〜12が31mm、カードは62mm）
+  // 月のスタンプ（新しい 11E：丸い板。直径は 1が20mm〜12が31mm、カードは65mm・色わく版）
   let n = months[i], k = 1.0 + 0.05 * Double(n - 1)
-  let d = side * 20.0 * k / 62.0, r = d / 2
+  let d = side * 20.0 * k / 65.0, r = d / 2
   let sx = cx + R(-0.12, 0.12) * side, sy = cy + R(-0.12, 0.12) * side
   ctx.saveGState(); ctx.translateBy(x: sx, y: sy)
   shadow(6, 0.30)

@@ -1,21 +1,21 @@
 """カードPDF（表）から、アプリの見分け用カード画像 app/cards/<id>.jpg を作る（macOS用）。
 使い方（このフォルダで）:
   swiftc -O img.swift -o img
-  swift render.swift <カード表のPDF>     # page1.png〜 を作る（2.5倍）。今は ver18/たてものがたり_カード_表.pdf
+  swift render.swift <カード表のPDF>     # page1.png〜 を作る（2.5倍）。今は ver18/たてものがたり_カード_表_イラスト色わく版_65mm.pdf
   python3 cut_cards.py
-イラスト版（一覧に出す絵 app/illust/<id>.jpg）は、page*.png をイラスト版PDFから作って
+一覧に出す絵 app/illust/<id>.jpg も、同じ page*.png から
   python3 cut_cards.py ../../app/illust 360
-（2つ目の数字は、できあがりの大きさ px。省略すると 439 px）
+（2つ目の数字は、できあがりの大きさ px。省略すると半分の 460 px）
 カードの並びやPDFのレイアウトを変えたら、ORDER と XS/YS を直すこと。"""
 import numpy as np, subprocess, os, glob, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '..', '..', 'app', 'cards')
 SIZE = int(sys.argv[2]) if len(sys.argv) > 2 else None   # 省略：半分の大きさ（439 px）
-S = 878                                   # カード1枚の大きさ（px, 2.5倍で描いたとき）
-XS = [127, 1050, 1969]; YS = [255 + 921 * k for k in range(4)]
+S = 921                                   # カード1枚の大きさ（px, 2.5倍で描いたとき）。色わく版（65mm）は、トンボからトンボまで＝わくもふくめたカード全体
+XS = [107, 1028, 1949]; YS = [220 + 921 * k for k in range(4)]   # ver18 色わく版のトンボの位置
 # PDFの並び順（ページ1左上から右へ）。'warp' はワープカード
 ORDER = [29,33,23,22,30,31,34,36,11,2,27,7, 17,45,15,16,0,26,25,32,1,6,12,48,
-         47,38,35,28,14,49,10,21,13,24,41,3, 44,37,4,5,8,9,18,19,40,42,46,'warp', None, None]   # ver18。最後は2枚目のワープと革命カード
+         47,38,35,28,14,49,10,21,13,24,41,3, 44,37,4,5,8,9,18,19,40,42,46,'warp', None, None]   # ver18（色わく版も同じ並び）。最後は2枚目のワープと、強さのルールカード
 os.makedirs(OUT, exist_ok=True)
 pages = sorted(glob.glob(os.path.join(HERE, 'page*.png')), key=lambda p: int(p.split('page')[-1][:-4]))
 n = 0

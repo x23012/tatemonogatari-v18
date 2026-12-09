@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>カメラで調べるテスト</title>
+<style>body{font-family:sans-serif;margin:16px;background:#eef0f3;color:#222}canvas{width:96px;margin:2px;border:1px solid #999}pre{white-space:pre-wrap;font-size:13px}</style>
+</head><body>
+<h1>「このカードなに？」のテスト（開発用）</h1>
+<p>アプリと同じ手順（絵を4つの向きで見比べる → 四すみの点を読む → 点で並べかえ → 判定）で、カメラで映したときを想定した画像を読みます。
+カードの向き（0・90・180・270°と少しの傾き）、ずれ、大きさ、明るさ、色かぶり、ぼけ、ノイズを毎回変えます。</p>
+<button id="run">テストする</button> <label>回数/枚 <input id="n" type="number" value="8" style="width:4em"></label>
+<label><input id="hard" type="checkbox"> きびしめ</label>
+<pre id="out"></pre><div id="fails"></div>
+<script src="../matcher.js"></script><script src="../dots.js"></script>
+<script>
+const CAP = 144, CARD_IN_CAP = 120, HI = 480;
+const FIT_OK_D = 1.6, FIT_OK_M = 0.15, FIT_SURE_D = 1.2, FIT_SURE_M = 0.2;   // app.js と同じ
+const R = (a, b) => a + Math.random() * (b - a);
+const loadImg = src => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.src = src; });
+let CARDS = [], IMGS = {};
+async function setup() {
+  if (CARDS.length) return;
+  CARDS = (await (await fetch('../data/cards.json')).json()).cards;
+  Dots.setCodes(CARDS);
+  const ids = [...CARDS.map(c => c.id), 'warp'];
+  await CardMatcher.load(ids, '../cards/');
+  for (const id of ids) IMGS[id] = await loadImg(`../cards/${id}.jpg`);
+}
+/** カメラの枠のあたりを HI px で描く（枠の中にカードが CARD_IN_CAP/CAP の大きさで入る） */
+function scene(img, hard) {
+  const c = document.createElement('canvas'); c.width = c.height = HI; const x = c.getContext('2d');
+  const bg = [[150, 110, 70], [90, 90, 95], [230, 225, 215], [60, 45, 35], [200, 190, 170]][Math.floor(Math.random() * 5)];
+  x.fillStyle = `rgb(${bg})`; x.fillRect(0, 0, HI, HI);
+  for (let k = 0; k < 60; k++) { x.fillStyle = `rgba(${Math.random() < .5 ? '0,0,0' : '255,255,255'},${R(0, .08)})`; x.fillRect(R(0, HI), R(0, HI), R(10, 200), R(2, 30)); }
+  const guide = HI * CARD_IN_CAP / CAP;
+  let truth = null;
+  if (img) {
+    const sz = guide * (hard ? R(.85, 1.12) : R(.9, 1.08)), off = hard ? .07 : .045;
+    const cx = HI / 2 + R(-off, off) * guide, cy = HI / 2 + R(-off, off) * guide;
+    const ang = Math.floor(Math.random() * 4) * Math.PI / 2 + (hard ? R(-8, 8) : R(-4, 4)) * Math.PI / 180;
+    truth = { cx, cy, sz, ang };
+    x.save(); x.translate(cx, cy);
+    x.rotate(ang);
+    x.beginPath(); x.roundRect(-sz / 2, -sz / 2, sz, sz, sz * .03); x.clip();
+    x.drawImage(img, -sz / 2, -sz / 2, sz, sz); x.restore();
+  }
+  const br = hard ? R(.5, 1.3) : R(.65, 1.2), warm = hard ? R(-.18, .18) : R(-.1, .1), nz = hard ? 14 : 8;
+  const o = document.createElement('canvas'); o.width = o.height = HI; const ox = o.getContext('2d', { willReadFrequently: true });
+  ox.filter = `blur(${R(0, hard ? 2.2 : 1.2)}px)`; ox.drawImage(c, 0, 0); ox.filter = 'none';
+  const g = ox.createLinearGradient(R(0, HI), 0, R(0, HI), HI); g.addColorStop(0, `rgba(0,0,0,${R(0, hard ? .35 : .2)})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ox.fillStyle = g; ox.fillRect(0, 0, HI, HI);
+  const d = ox.getImageData(0, 0, HI, HI), p = d.data;
+  for (let i = 0; i < p.length; i += 4) { p[i] = p[i] * br * (1 + warm) + R(-nz, nz); p[i + 1] = p[i + 1] * br + R(-nz, nz); p[i + 2] = p[i + 2] * br * (1 - warm) + R(-nz, nz); }
+  ox.putImageData(d, 0, 0);
+  const s = document.createElement('canvas'); s.width = s.height = CAP; const sx = s.getContext('2d', { willReadFrequently: true });
+  sx.drawImage(o, 0, 0, CAP, CAP);
+  return { hi: ox.getImageData(0, 0, HI, HI).data, px: sx.getImageData(0, 0, CAP, CAP).data, canvas: o, truth };
+}
+function dotsAgree(c, st) {
+  if (!c || !st || !st.code || !(st.conf > 0.55) || !(st.quality >= 35)) return false;
+  const code = Dots.codeOf(c.id);
+  return !!code && code.every((n, i) => n === st.code[i]);
+}
+/** わくで合わせ直した位置で、絵をもう一度見比べる（4つの向き）。id ごとにいちばん近い向き */
+function refineByFrame(hi, fit) {
+  const best = new Map();
+  for (let r = 0; r < 4; r++) {
+    const q = CardMatcher.rawFeatures(hi, HI, HI, (u, v) => { [u, v] = CardMatcher.turn(u, v, r); const [x, y] = fit.map(u, v); return [x * HI, y * HI]; });
+    for (const e of CardMatcher.compareRaw(q)) { const c = best.get(e.id); if (!c || e.d < c.d) best.set(e.id, { ...e, rot: r }); }
+  }
+  return [...best.values()].sort((a, b) => a.d - b.d);
+}
+/** アプリの tick() と同じ判定（1回分） */
+function judgeOnce(s, opt = {}) {
+  let list = CardMatcher.rank(s.px, CAP, CAP, CARD_IN_CAP);
+  const top0 = list[0], raw = Dots.getter(s.hi, HI);
+  const fit = opt.noFit ? null : Dots.fitFrame(raw, top0);
+  let dots, fl = null;
+  if (fit) {
+    const keep = Dots.search; Dots.setSearch(0.012);
+    const get = (u, v, out) => { const [x, y] = fit.map(u, v); raw(x, y, out); };
+    dots = Dots.readAnyOrientation(k => Dots.rotate(get, k), fit.size * HI);
+    Dots.setSearch(keep);
+    fl = refineByFrame(s.hi, fit);
+  } else {
+    const get = (u, v, out) => { [u, v] = CardMatcher.turn(u, v, top0.rot); raw(top0.x0 + u * top0.size, top0.y0 + v * top0.size, out); };
+    dots = Dots.readAnyOrientation(k => Dots.rotate(get, k), top0.size * HI);
+  }
+  if (fit) {   // わくが見つかった：合わせ直した位置の見比べを使う。すぐ開くのは、絵の差がはっきりしていて、点の数も合ったときだけ
+    list = Dots.rerank(fl, dots);
+    const top = list[0], agree = dotsAgree(top, dots), m0 = fl[1].d - fl[0].d;
+    return { list, top, ok: top.d < FIT_OK_D && list[1].d - top.d > FIT_OK_M, autoOpen: agree && fl[0].id === top.id && top.d < FIT_SURE_D && m0 > FIT_SURE_M, dots, fit, fl };
+  }
+  list = Dots.rerank(list, dots);   // わくが見つからない：候補を出すだけ（すぐには開かない）
+  const j = CardMatcher.judge(list);
+  return { list, top: list[0], ok: j.ok, autoOpen: false, dots, fit, fl, j };
+}
+async function RUN(N = 8, hard = false) {
+  await setup();
+  const ids = [...CARDS.map(c => c.id), 'warp'];
+  let tot = 0, top1 = 0, top3 = 0, okN = 0, okWrong = 0, auto = 0, autoWrong = 0, neg = 0, negOk = 0;
+  const fails = [];
+  for (const id of ids) for (let k = 0; k < N; k++) {
+    const s = scene(IMGS[id], hard), r = judgeOnce(s);
+    tot++; const pos = r.list.findIndex(e => e.id === id);
+    if (pos === 0) top1++; if (pos >= 0 && pos < 3) top3++;
+    if (r.ok) { okN++; if (r.top.id !== id) okWrong++; }
+    if (r.autoOpen) { auto++; if (r.top.id !== id) { autoWrong++; fails.push(s.canvas); s.canvas.title = `正解${id} → ${r.top.id}`; } }
+    if (tot % 20 === 0) await new Promise(ok => setTimeout(ok));
+  }
+  for (let k = 0; k < N * 4; k++) { const r = judgeOnce(scene(null, hard)); neg++; if (r.ok) negOk++; }
+  return { text: `${hard ? 'きびしめ' : 'ふつう'} ${tot}回: 1位が正解 ${top1}（${(top1 / tot * 100).toFixed(1)}%） 3位以内 ${top3}\n` +
+    `候補を出す ${okN}回（うち1位がまちがい ${okWrong}）\n` +
+    `すぐ図鑑を開く ${auto}回（${(auto / tot * 100).toFixed(1)}%）うち まちがい ${autoWrong}\n` +
+    `カードなし ${neg}回で 候補を出した ${negOk}`, fails };
+}
+document.getElementById('run').onclick = async () => {
+  const out = document.getElementById('out'); out.textContent = '…';
+  const r = await RUN(+document.getElementById('n').value, document.getElementById('hard').checked);
+  out.textContent = r.text; const f = document.getElementById('fails'); f.innerHTML = ''; r.fails.forEach(c => f.appendChild(c));
+};
+</script></body></html>
