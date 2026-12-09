@@ -88,25 +88,6 @@ p { margin: 8px 0; }
 .row { display: flex; gap: 10px; flex-wrap: wrap; }
 .row > .btn { flex: 1 1 140px; }
 
-/* ホーム */
-.hero {
-  position: relative; overflow: hidden;
-  border-radius: 18px; background: var(--paper); border: 2px solid var(--ink);
-  padding: 22px 18px 18px; margin-bottom: 20px; text-align: center;
-}
-.hero h2 { font-size: 34px; margin: 4px 0 4px; letter-spacing: .08em; }
-.hero p { margin: 0; color: var(--ink-2); }
-.hero .stripes { display: flex; height: 8px; margin: -22px -18px 18px; }
-.hero .stripes span { flex: 1; }
-.hero-photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 16px; }
-.hero-photos .pic { width: 100%; border-radius: 8px; }
-.resume {
-  display: flex; align-items: center; gap: 12px;
-  background: #fff3d6; border: 2px dashed #c9a24a; border-radius: var(--radius);
-  padding: 12px 14px; margin-bottom: 16px; text-decoration: none; color: var(--ink);
-}
-.resume b { font-size: 18px; }
-
 
 /* 点数の丸 */
 .pt {
@@ -345,7 +326,6 @@ p { margin: 8px 0; }
   content: counter(st); position: absolute; left: 0; top: 1px; width: 28px; height: 28px; border-radius: 50%;
   background: var(--accent); color: #fff; font-weight: 700; font-size: 15px; line-height: 28px; text-align: center;
 }
-.resume.first { border-color: var(--accent); border-style: solid; }
 
 /* 遊び方（説明書の絵つき） */
 .rules img.rimg { display: block; max-width: 100%; height: auto; border-radius: 10px; }
@@ -465,67 +445,6 @@ html, body { overflow-x: clip; }   /* スライドの動きで横にはみ出し
 .zk-add[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .zk-grid li.on .zk { outline: 3px solid var(--accent); outline-offset: -1px; }
 
-/* ホーム：上のバーを出さず、スクロールしないで全部見える1画面に */
-body[data-page="home"] .bar { display: none; }
-body[data-page="home"] main { padding: calc(12px + env(safe-area-inset-top)) 16px calc(6px + var(--tabs) + env(safe-area-inset-bottom)); }
-body[data-page="home"] .hero { padding: 16px 14px 12px; margin-bottom: 12px; }
-body[data-page="home"] .hero .stripes { margin: -16px -14px 12px; }
-body[data-page="home"] .hero h2 { font-size: 30px; margin: 0 0 2px; }
-body[data-page="home"] .hero p { font-size: 15px; }
-body[data-page="home"] .hero-photos { margin-top: 10px; }
-body[data-page="home"] .hero-photos .pic { aspect-ratio: 16 / 10; height: auto; object-fit: cover; }
-body[data-page="home"] .resume { padding: 8px 12px; margin-bottom: 10px; }
-body[data-page="home"] .resume b { font-size: 17px; }
-.r-ico { font-size: 26px; }
-.home-main { margin-bottom: 10px; }
-.home-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.tile {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
-  min-height: 84px; padding: 8px 6px; text-align: center; text-decoration: none; color: var(--ink);
-  background: var(--paper); border: 2px solid var(--ink); border-radius: var(--radius); box-shadow: 0 3px 0 var(--ink);
-}
-.tile:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
-.tile:focus-visible, .home-help:focus-visible { outline: 3px solid var(--juubun); outline-offset: 2px; }
-.tile .ico { font-size: 26px; line-height: 1.1; }
-.tile b { font-size: 16px; line-height: 1.5; }
-.tile small { font-size: 12px; color: var(--ink-2); line-height: 1.3; }
-.home-help {
-  display: flex; align-items: center; justify-content: center; gap: 8px;
-  min-height: 48px; margin-top: 8px; font-weight: 700; font-size: 16px; color: var(--juubun); text-decoration: none;
-}
-/* 背の低いスマホ：建物の絵をさらに細くして、1画面に収める */
-@media (max-height: 700px) {
-  body[data-page="home"] .hero-photos .pic { aspect-ratio: 16 / 7; }
-  body[data-page="home"] .hero h2 { font-size: 26px; }
-  .tile { min-height: 76px; }
-}
-@media (max-height: 600px) {
-  body[data-page="home"] .hero-photos { display: none; }
-}
-.home-help.first { background: #fff3d6; border: 2px solid var(--accent); border-radius: var(--radius); color: var(--accent); }
-body[data-page="home"] .resume { min-height: 48px; }
-@media (max-height: 660px) {
-  body[data-page="home"] .hero { padding-top: 12px; margin-bottom: 10px; }
-  body[data-page="home"] .hero .stripes { margin-top: -12px; margin-bottom: 10px; }
-  body[data-page="home"] .hero-photos .pic { aspect-ratio: 16 / 6; }
-  .tile { min-height: 70px; padding: 6px; }
-  .home-grid { gap: 8px; }
-  .home-help { margin-top: 4px; }
-}
-@media (max-height: 600px) {
-  .tile small { display: none; }
-  .tile { min-height: 60px; }
-}
-/* 背の高いスマホ：あまった分、絵とボタンを大きく */
-@media (min-height: 780px) {
-  body[data-page="home"] .hero-photos .pic { aspect-ratio: 1 / 1; }
-  body[data-page="home"] .home-main { min-height: 68px; }
-  .tile { min-height: 104px; }
-}
-@media (max-width: 340px) {
-  body[data-page="home"] .hero p { font-size: 13px; }
-  body[data-page="home"] .hero h2 { font-size: 24px; }
-}
 
 
 /* ================================================================
@@ -556,7 +475,7 @@ a { color: var(--navy); }
 .btn.primary rt, .btn.blue rt { color: inherit; }
 .btn.blue { background: var(--gold); color: var(--navy-d); box-shadow: 0 6px 14px rgba(201, 146, 63, .3); }
 .btn.ghost { background: transparent; border: 2px solid var(--line); box-shadow: none; color: var(--ink-2); }
-.btn:focus-visible, .tile:focus-visible, .chip:focus-visible { outline: 3px solid var(--gold-d); outline-offset: 2px; }
+.btn:focus-visible, .chip:focus-visible { outline: 3px solid var(--gold-d); outline-offset: 2px; }
 
 /* カード・箱：線を消して、白＋やわらかい影 */
 .item, .panel, .facts, .photo-guide, .help-toc, .rules .box, .rules figure, .ritems li, .rbox, .rpts, .rbadges div,
@@ -629,27 +548,5 @@ a { color: var(--navy); }
 .catch { text-decoration-color: var(--gold); }
 .tag { color: var(--navy); }
 
-/* ホーム：紺のカードに題字（参考の「はじめの画面」の形） */
-.hero { background: var(--navy); border: 0; color: #fff; box-shadow: 0 8px 20px rgba(31, 51, 80, .25); border-radius: 22px; }
-.hero h2 { color: #fff; letter-spacing: .1em; }
-.hero p { color: var(--gold); font-weight: 700; }
-.hero p rt { color: var(--gold); }
-.hero .stripes { display: none; }
-body[data-page="home"] .hero { padding-top: 14px; }
-.hero-photos .pic { border-radius: 12px; }
-.resume { background: var(--paper); border: 0; box-shadow: var(--shadow); border-left: 6px solid var(--gold); }
-.resume b { color: var(--navy); }
-.tile { border: 0; background: var(--paper); box-shadow: var(--shadow); border-radius: 18px; color: var(--navy); }
-.tile:active { transform: scale(.97); box-shadow: 0 2px 6px rgba(31, 51, 80, .12); }
-.tile .ico {   /* 参考の「Flight / Car Hires / Hotels」の丸いアイコン */
-  width: 44px; height: 44px; border-radius: 50%; background: var(--gold-l);
-  display: flex; align-items: center; justify-content: center; font-size: 22px; margin-bottom: 2px;
-}
-.tile b { color: var(--navy); }
-.home-help { color: var(--navy); }
-.home-help.first { background: var(--gold-l); border: 0; color: var(--navy-d); box-shadow: var(--shadow); }
-@media (max-height: 700px) { .tile .ico { width: 38px; height: 38px; font-size: 20px; } }
-@media (max-height: 660px) { .tile .ico { width: 34px; height: 34px; font-size: 18px; } }
-@media (min-height: 780px) { .tile .ico { width: 52px; height: 52px; font-size: 26px; } }
 /* 白い箱の中の白いボタンは見分けにくいので、うすい灰色にする */
 :is(.panel, .photo-guide, .cand, .zk-online, .rules .box, .help-toc, .facts) .btn:not(.primary):not(.blue):not(.ghost) { background: var(--bg); box-shadow: none; }
