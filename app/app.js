@@ -318,7 +318,6 @@ VIEWS.look = () => ({
   </div>
   <p class="scan-status" id="scanStatus">${R('カードを{枠|わく}にぴったり{合|あ}わせてね')}</p>
   <div id="cand" class="cand" hidden></div>
-  <button class="btn small" data-act="checkNow" id="checkNow" style="width:100%" hidden>🔍 ${R('いま{調|しら}べる')}</button>
   <p class="muted" style="font-size:14px">${R('{明|あか}るい{所|ところ}で、{真上|まうえ}から{映|うつ}すと{読|よ}みやすいよ。{読|よ}めないときは「ずかん」の{検索|けんさく}を{使|つか}ってね。')}</p>`,
   after() { startScan(); },
 });
@@ -606,10 +605,10 @@ async function startScan() {
   video.srcObject = stream; await video.play().catch(() => {});
   await ready;
   if (!$('#video')) { stopScan(); return; }
-  msg.hidden = true; $('#frame').hidden = false; $('#checkNow').hidden = false;
+  msg.hidden = true; $('#frame').hidden = false;
   const loop = async () => {
     if (!stream) return;
-    if (!paused) await tick(false);
+    if (!paused) await tick();
     scanTimer = setTimeout(loop, 220);
   };
   loop();
@@ -658,9 +657,9 @@ function readNow(top) {
   const get = (u, vv, out) => { [u, vv] = CardMatcher.turn(u, vv, top.rot); raw(top.x0 + u * top.size, top.y0 + vv * top.size, out); };
   return { dots: Dots.readAnyOrientation(k => Dots.rotate(get, k), top.size * cap), fit: null };
 }
-async function tick(force) {
+async function tick() {
   const v = $('#video'); if (!v) return;
-  if (qrDetector && !force) {
+  if (qrDetector) {
     try {
       const r = await qrDetector.detect(v);
       if (r[0]?.rawValue) { const id = cardFromText(r[0].rawValue); if (id != null && BYID.has(id)) { propose([{ id, d: 0 }], true); return; } }
@@ -669,7 +668,7 @@ async function tick(force) {
   const px = capture(); if (!px) return;
   let list = CardMatcher.rank(px, CAP, CAP, CARD_IN_CAP);
   const rd = readNow(list[0]);
-  let ok, sure, far;
+  let ok, sure;
   if (rd && rd.fit) {
     // わくが見つかった：合わせ直した位置の見比べを使う。
     // 「はっきり読めた」（調べるときはすぐ図鑑を開く）のは、絵の差がはっきりしていて、四すみの点の数も合ったときだけ
@@ -677,19 +676,14 @@ async function tick(force) {
     const top = list[0], m0 = rd.fl[1].d - rd.fl[0].d;
     ok = top.d < FIT_OK_D && list[1].d - top.d > FIT_OK_M;
     sure = dotsAgree(top, rd.dots) && rd.fl[0].id === top.id && top.d < FIT_SURE_D && m0 > FIT_SURE_M;
-    far = top.d > FIT_OK_D * 1.5;
   } else {
     // わくが見つからない：候補を出すだけで、すぐには開かない（まちがいを防ぐ）
     list = Dots.rerank(list, rd && rd.dots);
     const j = CardMatcher.judge(list);
-    ok = j.ok; sure = false; far = list[0].d > CardMatcher.MAX_DIST * 1.6;
+    ok = j.ok; sure = false;
   }
   const top = list[0];
   const st = $('#scanStatus');
-  if (force) {
-    if (far) { toast('カードが見つからないよ。枠に合わせてね'); return; }
-    propose(list, false); return;
-  }
   if (!ok) { streak = 0; lastTop = null; if (st) st.innerHTML = R('カードを{枠|わく}にぴったり{合|あ}わせてね'); return; }
   if ((cooldown.get(top.id) || 0) > Date.now()) return;
   streak = top.id === lastTop ? streak + 1 : 1; lastTop = top.id;
@@ -726,13 +720,12 @@ function propose(list, sure) {
     <button class="btn primary" data-act="lookOpen" data-id="${c.id}"><span class="ico">📖</span>${R('{図鑑|ずかん}で{見|み}る')}</button>
     ${alts.length ? `<p class="muted" style="margin:12px 0 4px">${R('ちがうときは、こっちかな？')}</p>
     <div class="cand-alts">${alts.map(a => `<button data-act="lookOpen" data-id="${a.id}" style="--c:${a.color}">${art(a)}<span>${R(a.name_ruby)}</span></button>`).join('')}</div>` : ''}
-    <button class="btn ghost" data-act="retry" style="margin-top:10px">${R('もう{一度|いちど}{読|よ}む')}</button>`;
-  box.hidden = false; $('#checkNow').hidden = true;
+    <button class="btn ghost" data-act="retry" style="margin-top:10px">${R('ほかのカードを{調|しら}べる')}</button>`;
+  box.hidden = false;
   box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 function closeCand(id) {
   const box = $('#cand'); if (box) { box.hidden = true; box.innerHTML = ''; }
-  const b = $('#checkNow'); if (b) b.hidden = false;
   if (id != null) cooldown.set(id, Date.now() + 5000);
   lastTop = null; streak = 0;
   const st = $('#scanStatus'); if (st) st.innerHTML = R('つぎのカードを{枠|わく}に{合|あ}わせてね');
@@ -747,7 +740,6 @@ function lookOpen(id) {
   location.hash = `#/zukan/${id}`;
 }
 ACT.lookOpen = el => lookOpen(Number(el.dataset.id));
-ACT.checkNow = () => { if (!paused) tick(true); };
 
 function cardFromText(text) {
   try { const u = new URL(text, BASE()); const c = u.searchParams.get('card'); if (c != null) return Number(c); } catch { /* URLでない */ }
