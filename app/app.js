@@ -384,7 +384,9 @@ VIEWS.rules = () => {
     <li><b>${R('{名前|なまえ}')}</b></li>
     <li><b>${R('{建物|たてもの}の{絵|え}')}</b></li>
     <li><b>${R('ひとことの{説明|せつめい}')}</b></li></ol></div>
-  <div class="rpts"><b>${R('{点数|てんすう}の{色|いろ}')}</b>${[1, 2, 3, 4, 5, 6].map(n => `<span style="background:${POINT_COLOR[n]}">${n}</span>`).join('')}</div>
+  <div class="rcount-box"><b>${R('{点数|てんすう}の{色|いろ}と{枚数|まいすう}')}</b>
+    <ul class="rcounts">${[1, 2, 3, 4, 5, 6].map(n => `<li><span class="rpt" style="background:${POINT_COLOR[n]}">${n}<small>${R('{点|てん}')}</small></span><b>${CARDS.filter(c => c.points === n).length}</b>${R('{枚|まい}')}</li>`).join('')}</ul>
+    <p>${R(`{文化財|ぶんかざい}カード ${CARDS.length}{枚|まい}。ほかに、ワープカード（1{点|てん}）が2{枚|まい}。`)}</p></div>
   <div class="rgrid2">
     <figure>${img('item-warp', 'ワープカード')}<figcaption><b>${R('ワープカードは1{点|てん}。')}</b></figcaption></figure>
     <figure>${img('card-back', 'カードの裏')}<figcaption><b>${R('{裏|うら}はぜんぶ{同|おな}じもよう。')}</b></figcaption></figure>
