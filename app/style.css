@@ -570,6 +570,7 @@ a { color: var(--navy); }
 .sc-step { height: 48px; border-radius: 12px; border: 0; background: var(--bg); color: var(--navy); font-size: 26px; font-weight: 700; cursor: pointer; }
 .sc-step:active { transform: scale(.95); }
 .sc-num { height: 48px; width: 100%; min-width: 0; text-align: center; font-size: 24px; font-weight: 700; border: 2px solid var(--line); border-radius: 12px; background: #fff; color: var(--navy); font-family: inherit; }
+.sc-note { margin: 6px 0 0; font-size: 13px; }
 .sc-sub { text-align: right; font-weight: 700; color: var(--ink-2); font-size: 15px; }
 .sc-bh { margin: 14px 0 6px; color: var(--navy); font-size: 16px; }
 .sc-bonus { display: grid; gap: 8px; }

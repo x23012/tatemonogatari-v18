@@ -859,21 +859,26 @@ ACT.photoToRoute = () => {
 // 人ごとに「何点のカードを何枚持っているか」を入れる（数字を打つか、－／＋）。ボーナスは自動で足す
 // ボーナスは、ボタンをおすと足す（もう一度おすと取り消し）
 //  ・いちばん多く重なった建物の持ち主：+3点
-//  ・1点の建物をいちばん多く持つ人：1点が2点に（1点の枚数だけ増える）。ワープは1点だが建物ではないので数えない
+//  ・1点の建物をいちばん多く持つ人：1点が2点に（1点の枚数だけ増える）
+// ワープカード（1点）は、1点の枚数にまとめて入れる。4色とも出しておき、使わない色は0点のまま
 const LS_SCORE = 'tatemono.score.v3';
 const SC_COLORS = ['black', 'white', 'pink', 'blue'];
 const SC_CSS = { black: '#222', white: '#8a8a8a', pink: '#d0559b', blue: '#2f9fbe' };
 const SC_LABEL = { black: 'くろ', white: 'しろ', pink: 'ピンク', blue: 'みずいろ' };
-const scBlank = () => ({ c: [0, 0, 0, 0, 0, 0], warp: 0, most: false, one: false });   // c[i]：(i+1)点のカードの枚数
-const SC = Object.assign({ players: [...SC_COLORS], sel: 'black', n: {} }, load(LS_SCORE, {}));
-SC_COLORS.forEach(k => { SC.n[k] = Object.assign(scBlank(), SC.n[k]); });
+const scBlank = () => ({ c: [0, 0, 0, 0, 0, 0], most: false, one: false });   // c[i]：(i+1)点のカードの枚数
+const SC = Object.assign({ sel: 'black', n: {} }, load(LS_SCORE, {}));
+SC.players = [...SC_COLORS];
+SC_COLORS.forEach(k => {
+  const d = SC.n[k] = Object.assign(scBlank(), SC.n[k]);
+  if (d.warp) { d.c[0] += d.warp; delete d.warp; }   // 前の版のワープの枚数は、1点にまとめる
+});
 const saveScore = () => save(LS_SCORE, SC);
-const scMax = i => i === 'warp' ? 2 : CARDS.filter(c => c.points === i + 1).length;   // その点数のカードは全部で何枚あるか
+const scMax = i => CARDS.filter(c => c.points === i + 1).length + (i === 0 ? 2 : 0);   // その点数のカードは全部で何枚あるか（1点はワープ2枚もふくむ）
 
 function scoreCalc() {
   return SC.players.map(k => {
     const d = SC.n[k];
-    const base = d.c.reduce((a, n, i) => a + n * (i + 1), 0) + d.warp;
+    const base = d.c.reduce((a, n, i) => a + n * (i + 1), 0);
     const b1 = d.one ? d.c[0] : 0;   // 1点が2点に＝1点の枚数だけ増える
     const b3 = d.most ? 3 : 0;
     return { k, base, b1, b3, total: base + b1 + b3 };
@@ -886,7 +891,6 @@ VIEWS.score = () => {
     title: R('{点数|てんすう}の{計算|けいさん}'), back: false,
     html: `
   <p class="muted" style="margin:0 0 8px">${R('ゲームのおわりに、{人|ひと}ごとに「{何点|なんてん}のカードを{何枚|なんまい}」{持|も}っているかを{入|い}れてね。いちばん{上|うえ}が{自分|じぶん}のスタンプのカードだけ{数|かぞ}えるよ。ボーナスは、ボタンをおすと{足|た}されるよ。')}</p>
-  <div class="chips by" style="padding-top:0"><span class="by-label">${R('あそぶ{人|ひと}')}</span>${SC_COLORS.map(k => `<button class="chip" data-act="scPlayer" data-v="${k}" aria-pressed="${SC.players.includes(k)}" style="--c:${SC_CSS[k]}">${SC_LABEL[k]}</button>`).join('')}</div>
   <div class="sc-tabs" id="scTabs" role="tablist"></div>
   <section class="panel sc-edit" id="scEdit"></section>
   <section class="panel sc-result" id="scResult" aria-live="polite"></section>
@@ -902,7 +906,7 @@ function renderScore(edit) {
   tabs.innerHTML = SC.players.map(k => `<button role="tab" class="sc-tab" data-act="scSel" data-v="${k}" aria-selected="${k === SC.sel}" style="--c:${SC_CSS[k]}"><span>${SC_LABEL[k]}</span><b>${by[k].total}</b><small>${R('{点|てん}')}</small></button>`).join('');
   if (edit) {
     const d = SC.n[SC.sel], row = (key, label, pts, color) => {
-      const v = key === 'warp' ? d.warp : d.c[key];
+      const v = d.c[key];
       return `<div class="sc-row"><span class="rpt" style="background:${color}">${label}</span>
         <button class="sc-step" data-act="scStep" data-key="${key}" data-d="-1" aria-label="${label}を1まいへらす">－</button>
         <input class="sc-num" type="number" inputmode="numeric" min="0" max="${scMax(key)}" value="${v}" data-key="${key}" aria-label="${label}の枚数">
@@ -912,7 +916,7 @@ function renderScore(edit) {
     $('#scEdit').style.setProperty('--c', SC_CSS[SC.sel]);
     $('#scEdit').innerHTML = `<h3>${R(`${SC_LABEL[SC.sel]}の{人|ひと}のカード`)}</h3>
       ${[5, 4, 3, 2, 1, 0].map(i => row(i, `${i + 1}点`, i + 1, POINT_COLOR[i + 1])).join('')}
-      ${row('warp', 'ワープ', 1, WARP_COLOR)}
+      <p class="muted sc-note">${R('ワープカードは1{点|てん}に{入|い}れてね。')}</p>
       <h4 class="sc-bh">${R('ボーナス')}</h4>
       <div class="sc-bonus">
         <button class="sc-bbtn" data-act="scBonus" data-v="most" aria-pressed="${d.most}"><span class="sc-chk" aria-hidden="true"></span><span class="sc-bt"><b>${R('+3{点|てん}')}</b>${R('いちばん{多|おお}くスタンプが{重|かさ}なった{建物|たてもの}の{持|も}ち{主|ぬし}')}</span></button>
@@ -922,7 +926,7 @@ function renderScore(edit) {
     $('#scEdit').querySelectorAll('.sc-num').forEach(el => el.addEventListener('change', () => scSet(el.dataset.key, el.value, true)));
   } else {
     const d = SC.n[SC.sel];
-    $('#scEdit').querySelectorAll('[data-sub]').forEach(el => { const k = el.dataset.sub; el.innerHTML = (k === 'warp' ? d.warp : d.c[k] * (+k + 1)) + R('{点|てん}'); });
+    $('#scEdit').querySelectorAll('[data-sub]').forEach(el => { const k = el.dataset.sub; el.innerHTML = d.c[k] * (+k + 1) + R('{点|てん}'); });
   }
   // 1点ボーナスの目安：いまの人が、1点のカードをいちばん多く持っているか
   const hint = $('#scHint');
@@ -932,7 +936,6 @@ function renderScore(edit) {
   }
   // 全員の合計が、カードの枚数より多くなっていないか
   const over = [0, 1, 2, 3, 4, 5].filter(i => SC.players.reduce((a, k) => a + SC.n[k].c[i], 0) > scMax(i)).map(i => `${i + 1}点`);
-  if (SC.players.reduce((a, k) => a + SC.n[k].warp, 0) > 2) over.push('ワープ');
   const sorted = [...res].sort((a, b) => b.total - a.total), top = sorted[0].total;
   const winners = sorted.filter(r => r.total === top && top > 0);
   $('#scResult').innerHTML = `<h3>${R('{結果|けっか}')}</h3>
@@ -942,15 +945,15 @@ function renderScore(edit) {
     ${over.length ? `<p class="note">${R(`${over.join('・')}のカードが、{全部|ぜんぶ}で{入|はい}っている{枚数|まいすう}より{多|おお}いよ。たしかめてね。`)}</p>` : ''}`;
 }
 function scSet(key, raw, fix) {
-  const d = SC.n[SC.sel], max = scMax(key === 'warp' ? 'warp' : +key);
+  const d = SC.n[SC.sel], max = scMax(+key);
   let v = parseInt(raw, 10); if (!Number.isFinite(v) || v < 0) v = 0; if (v > max) v = max;
-  if (key === 'warp') d.warp = v; else d.c[+key] = v;
+  d.c[+key] = v;
   saveScore();
   if (fix) { const el = $(`.sc-num[data-key="${key}"]`); if (el) el.value = v; }
   renderScore(false);
 }
 ACT.scStep = el => {
-  const key = el.dataset.key, d = SC.n[SC.sel], cur = key === 'warp' ? d.warp : d.c[+key];
+  const key = el.dataset.key, cur = SC.n[SC.sel].c[+key];
   scSet(key, cur + Number(el.dataset.d), true);
 };
 ACT.scBonus = el => {
@@ -959,12 +962,6 @@ ACT.scBonus = el => {
   toast(d[v] ? 'ボーナスを足したよ' : 'ボーナスを取り消したよ');
 };
 ACT.scSel = el => { SC.sel = el.dataset.v; saveScore(); renderScore(true); };
-ACT.scPlayer = el => {
-  const k = el.dataset.v, on = SC.players.includes(k);
-  if (on && SC.players.length <= 2) { toast('2人より少なくはできないよ'); return; }
-  SC.players = on ? SC.players.filter(x => x !== k) : SC_COLORS.filter(x => x === k || SC.players.includes(x));
-  saveScore(); rerender();
-};
 ACT.scReset = () => {
   if (!confirm('全員の点数を0にもどしますか？')) return;
   SC_COLORS.forEach(k => { SC.n[k] = scBlank(); }); saveScore(); rerender();
