@@ -855,6 +855,87 @@ ACT.photoToRoute = () => {
   location.hash = '#/route';
 };
 
+/* ---------- 点数の計算（ゲームのおわりに・自分の分だけ） ---------- */
+// 「何点のカードを何枚持っているか」を入れる（数字を打つか、－／＋）
+// ボーナスは、ボタンをおすと足す（もう一度おすと取り消し）
+//  ・いちばん多く重なった建物の持ち主：+3点
+//  ・1点の建物をいちばん多く持つ人：1点が2点に（1点の枚数だけ増える）。ワープは1点だが建物ではないので数えない
+const LS_SCORE = 'tatemono.score.v2';
+const scBlank = () => ({ c: [0, 0, 0, 0, 0, 0], warp: 0, most: false, one: false });   // c[i]：(i+1)点のカードの枚数
+const SC = Object.assign(scBlank(), load(LS_SCORE, {}));
+const saveScore = () => save(LS_SCORE, SC);
+const scMax = i => i === 'warp' ? 2 : CARDS.filter(c => c.points === i + 1).length;   // その点数のカードは全部で何枚あるか
+
+function scoreCalc() {
+  const base = SC.c.reduce((a, n, i) => a + n * (i + 1), 0) + SC.warp;
+  const b1 = SC.one ? SC.c[0] : 0, b3 = SC.most ? 3 : 0;
+  return { base, b1, b3, total: base + b1 + b3 };
+}
+
+VIEWS.score = () => {
+  const row = (key, label, pts, color) => {
+    const v = key === 'warp' ? SC.warp : SC.c[key];
+    return `<div class="sc-row"><span class="rpt" style="background:${color}">${label}</span>
+      <button class="sc-step" data-act="scStep" data-key="${key}" data-d="-1" aria-label="${label}を1まいへらす">－</button>
+      <input class="sc-num" type="number" inputmode="numeric" min="0" max="${scMax(key)}" value="${v}" data-key="${key}" aria-label="${label}の枚数">
+      <button class="sc-step" data-act="scStep" data-key="${key}" data-d="1" aria-label="${label}を1まいふやす">＋</button>
+      <span class="sc-sub" data-sub="${key}"></span></div>`;
+  };
+  return {
+    title: R('{点数|てんすう}の{計算|けいさん}'), back: false,
+    html: `
+  <div class="sc-total" id="scTotal" aria-live="polite"></div>
+  <section class="panel sc-edit">
+    <h3>${R('{持|も}っているカード')}</h3>
+    <p class="muted" style="margin:0 0 4px;font-size:14px">${R('いちばん{上|うえ}が{自分|じぶん}のスタンプのカードを、{点数|てんすう}ごとに{数|かぞ}えて{入|い}れてね。')}</p>
+    ${[5, 4, 3, 2, 1, 0].map(i => row(i, `${i + 1}点`, i + 1, POINT_COLOR[i + 1])).join('')}
+    ${row('warp', 'ワープ', 1, WARP_COLOR)}
+    <h4 class="sc-bh">${R('ボーナス')}</h4>
+    <div class="sc-bonus">
+      <button class="sc-bbtn" data-act="scBonus" data-v="most" aria-pressed="${SC.most}"><span class="sc-chk" aria-hidden="true"></span><span class="sc-bt"><b>${R('+3{点|てん}')}</b>${R('いちばん{多|おお}くスタンプが{重|かさ}なった{建物|たてもの}の{持|も}ち{主|ぬし}')}</span></button>
+      <button class="sc-bbtn" data-act="scBonus" data-v="one" aria-pressed="${SC.one}"><span class="sc-chk" aria-hidden="true"></span><span class="sc-bt"><b>${R('1{点|てん}→2{点|てん}')}</b>${R('1{点|てん}の{建物|たてもの}をいちばん{多|おお}く{持|も}っている')}</span></button>
+    </div>
+  </section>
+  <button class="btn ghost" data-act="scReset" style="width:100%">${R('ぜんぶ0にもどす')}</button>`,
+    after() {
+      document.querySelectorAll('.sc-num').forEach(el => {
+        el.addEventListener('input', () => scSet(el.dataset.key, el.value, false));
+        el.addEventListener('change', () => scSet(el.dataset.key, el.value, true));
+      });
+      renderScore();
+    },
+  };
+};
+function renderScore() {
+  const r = scoreCalc(), box = $('#scTotal'); if (!box) return;
+  document.querySelectorAll('[data-sub]').forEach(el => { const k = el.dataset.sub; el.innerHTML = (k === 'warp' ? SC.warp : SC.c[k] * (+k + 1)) + R('{点|てん}'); });
+  const parts = [R(`カード ${r.base}{点|てん}`)];
+  if (r.b1) parts.push(R(`1{点|てん}→2{点|てん} +${r.b1}`));
+  if (r.b3) parts.push(R('ボーナス +3'));
+  box.innerHTML = `<span class="sc-tl">${R('{合計|ごうけい}')}</span><b>${r.total}<small>${R('{点|てん}')}</small></b><span class="sc-bd">${parts.join(' ＋ ')}</span>`;
+}
+function scSet(key, raw, fix) {
+  const max = scMax(key === 'warp' ? 'warp' : +key);
+  let v = parseInt(raw, 10); if (!Number.isFinite(v) || v < 0) v = 0; if (v > max) v = max;
+  if (key === 'warp') SC.warp = v; else SC.c[+key] = v;
+  saveScore();
+  if (fix) { const el = $(`.sc-num[data-key="${key}"]`); if (el) el.value = v; }
+  renderScore();
+}
+ACT.scStep = el => {
+  const key = el.dataset.key, cur = key === 'warp' ? SC.warp : SC.c[+key];
+  scSet(key, cur + Number(el.dataset.d), true);
+};
+ACT.scBonus = el => {
+  const v = el.dataset.v; SC[v] = !SC[v]; saveScore();
+  el.setAttribute('aria-pressed', SC[v]); renderScore();
+  toast(SC[v] ? 'ボーナスを足したよ' : 'ボーナスを取り消したよ');
+};
+ACT.scReset = () => {
+  if (!confirm('点数を0にもどしますか？')) return;
+  Object.assign(SC, scBlank()); saveScore(); rerender();
+};
+
 /* ---------- はじまり ---------- */
 async function init() {
   // 3つのデータは、順番を待たずにいっしょに読みこむ
